@@ -55,3 +55,46 @@ def test_train_model_with_sample_weights(training_data):
     weights[:len(y)//2] = 0.25  # first half weighted lower
     model = train_model(X, y, sample_weight=weights)
     assert hasattr(model, "predict_proba")
+
+
+def test_weighted_training_rows_reach_the_prediction_model():
+    """Regression: CalibratedClassifierCV used to refit the model on the
+    tournament (calibration) rows only, silently discarding every
+    weighted supplemental row. A signal present only in supplemental rows
+    must move predictions."""
+    rng = np.random.default_rng(0)
+    n_sup, n_t = 4000, 400
+    X = pd.DataFrame(rng.normal(size=(n_sup + n_t, 2)), columns=["sup_signal", "tourney_signal"])
+    y = pd.Series(np.r_[X.sup_signal[:n_sup] > 0, X.tourney_signal[n_sup:] > 0].astype(int))
+    w = np.r_[np.full(n_sup, 0.25), np.ones(n_t)]
+
+    model = train_model(X, y, xgb_params={"n_estimators": 50}, sample_weight=w)
+    probe = pd.DataFrame({"sup_signal": [3.0, -3.0], "tourney_signal": [0.0, 0.0]})
+    p_hi, p_lo = model.predict_proba(probe)[:, 1]
+    # Broken code gave a gap of ~0.005; fixed code ~0.23 after calibration.
+    assert p_hi - p_lo > 0.1
+
+
+def test_calibration_uses_honest_out_of_fold_predictions():
+    """Labels that are pure per-season noise can only be memorized. With
+    season-grouped folds the out-of-fold predictions are uninformative, so
+    Platt must shrink toward 0.5 (slope < 1). A leaky split (folds that
+    share seasons) would see 'perfect' OOF predictions and sharpen instead."""
+    rng = np.random.default_rng(1)
+    n_seasons, rows_per = 20, 40
+    seasons = np.repeat(np.arange(n_seasons), rows_per)
+    season_id_feature = rng.normal(size=n_seasons)[seasons]   # identifies the season
+    y = pd.Series(rng.integers(0, 2, n_seasons)[seasons])     # label = season coin flip
+    X = pd.DataFrame({"season_id": season_id_feature, "noise": rng.normal(size=len(y))})
+
+    model = train_model(X, y, xgb_params={"n_estimators": 100}, groups=seasons)
+    assert model.a < 1.0
+
+
+def test_calibrate_false_returns_identity_map():
+    rng = np.random.default_rng(2)
+    X = pd.DataFrame({"f": rng.normal(size=200)})
+    y = pd.Series((X.f > 0).astype(int))
+    model = train_model(X, y, xgb_params={"n_estimators": 20}, calibrate=False)
+    raw = model.base_model.predict_proba(X)[:, 1]
+    np.testing.assert_allclose(model.predict_proba(X)[:, 1], raw, rtol=1e-6, atol=1e-6)

@@ -64,14 +64,18 @@ def build_matchup_data(
     feature_matrix: pd.DataFrame,
     tourney_results: pd.DataFrame,
     feature_cols: list[str],
-) -> tuple[pd.DataFrame, pd.Series]:
+    return_seasons: bool = False,
+):
     """Build training data for matchup prediction.
 
-    Each game produces two rows (winner perspective, loser perspective);
-    each row has len(feature_cols) columns (diff cols).
+    Each game produces two consecutive rows (winner perspective, then loser
+    perspective); each row has len(feature_cols) columns (diff cols).
+    With return_seasons=True also returns the Season of each row, for
+    season-grouped cross-validation.
     """
     rows = []
     labels = []
+    seasons = []
 
     for _, game in tourney_results.iterrows():
         season = game["Season"]
@@ -95,9 +99,12 @@ def build_matchup_data(
         labels.append(1)
         rows.append(build_matchup_features(l_vals, w_vals))
         labels.append(0)
+        seasons.extend([int(season), int(season)])
 
     X = pd.DataFrame(rows, columns=expand_feature_cols(feature_cols))
     y = pd.Series(labels, name="win")
+    if return_seasons:
+        return X, y, np.array(seasons, dtype=int)
     return X, y
 
 
@@ -109,7 +116,8 @@ def build_weighted_matchup_data(
     top_n_team_ids: set[int],
     supplemental_weight: float = 0.25,
     feb_cutoff_day: int = 90,
-) -> tuple[pd.DataFrame, pd.Series, np.ndarray]:
+    return_seasons: bool = False,
+):
     """Build matchup data with tournament games (weight 1.0) and
     supplemental late-season regular season games (weight 0.25).
 
@@ -117,10 +125,13 @@ def build_weighted_matchup_data(
     - DayNum >= feb_cutoff_day (~Feb 1)
     - Both teams in top_n_team_ids
 
-    Returns: (X, y, sample_weights)
+    Returns: (X, y, sample_weights), plus per-row Season when
+    return_seasons=True.
     """
     # Tournament matchups (weight 1.0)
-    X_t, y_t = build_matchup_data(feature_matrix, tourney_results, feature_cols)
+    X_t, y_t, s_t = build_matchup_data(
+        feature_matrix, tourney_results, feature_cols, return_seasons=True
+    )
     w_t = np.ones(len(y_t))
 
     # Supplemental matchups (weight 0.25)
@@ -131,13 +142,17 @@ def build_weighted_matchup_data(
     ]
 
     if late_reg.empty:
-        return X_t, y_t, w_t
+        return (X_t, y_t, w_t, s_t) if return_seasons else (X_t, y_t, w_t)
 
-    X_s, y_s = build_matchup_data(feature_matrix, late_reg, feature_cols)
+    X_s, y_s, s_s = build_matchup_data(
+        feature_matrix, late_reg, feature_cols, return_seasons=True
+    )
     w_s = np.full(len(y_s), supplemental_weight)
 
     X = pd.concat([X_t, X_s], ignore_index=True)
     y = pd.concat([y_t, y_s], ignore_index=True)
     w = np.concatenate([w_t, w_s])
 
+    if return_seasons:
+        return X, y, w, np.concatenate([s_t, s_s])
     return X, y, w

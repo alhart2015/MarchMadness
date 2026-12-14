@@ -32,3 +32,13 @@ def test_tune_params_in_range(training_data):
     best_params = tune_hyperparameters(X, y, n_trials=5, random_seed=42)
     assert 2 <= best_params["max_depth"] <= 8
     assert 0.01 <= best_params["learning_rate"] <= 0.3
+
+
+def test_tune_with_season_groups_and_weights(training_data):
+    X, y = training_data
+    groups = np.repeat(np.arange(10), len(y) // 10)
+    weights = np.where(np.arange(len(y)) % 2 == 0, 1.0, 0.25)
+    best_params = tune_hyperparameters(
+        X, y, n_trials=3, random_seed=42, sample_weight=weights, groups=groups,
+    )
+    assert 2 <= best_params["max_depth"] <= 8

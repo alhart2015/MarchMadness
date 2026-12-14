@@ -1,14 +1,15 @@
-"""Bayesian hyperparameter optimization via Optuna."""
+"""Bayesian hyperparameter optimization via Optuna, with grouped CV."""
 
 import logging
 
 import numpy as np
-import pandas as pd
 import optuna
+import pandas as pd
 import xgboost as xgb
-from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import log_loss
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import GroupKFold
+
+from src.models.train import default_groups
 
 logger = logging.getLogger(__name__)
 
@@ -21,12 +22,29 @@ def tune_hyperparameters(
     y: pd.Series,
     n_trials: int = 50,
     random_seed: int = 42,
+    sample_weight: np.ndarray | None = None,
+    groups: np.ndarray | None = None,
+    n_splits: int = 5,
 ) -> dict:
-    """Find optimal XGBoost hyperparameters using Optuna.
+    """Find XGBoost hyperparameters minimizing held-out log loss.
 
-    Uses 5-fold stratified CV with log loss as the objective.
-    Returns dict of best hyperparameters.
+    Folds are GroupKFold over `groups` -- pass Season so no fold's model
+    sees the season it is scored on. Default groups keep each mirrored
+    pair of matchup rows in one fold. Models train with sample_weight;
+    the objective scores only rows with weight >= 1.0 (tournament games)
+    when weights are given, since those are what the model predicts.
+
+    Callers evaluating with LOSO must tune inside each holdout (see
+    leave_one_season_out_cv_weighted(tune_trials=...)), never once on
+    all seasons.
     """
+    X = X.reset_index(drop=True)
+    y = pd.Series(np.asarray(y)).reset_index(drop=True)
+    w = np.ones(len(y)) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+    groups = default_groups(len(y)) if groups is None else np.asarray(groups)
+    score_mask = (w >= 1.0) if sample_weight is not None else np.ones(len(y), bool)
+    folds = list(GroupKFold(n_splits=min(n_splits, len(np.unique(groups)))).split(X, y, groups))
+
     def objective(trial: optuna.Trial) -> float:
         params = {
             "n_estimators": trial.suggest_int("n_estimators", 100, 500),
@@ -37,19 +55,17 @@ def tune_hyperparameters(
             "random_state": random_seed,
             "eval_metric": "logloss",
         }
-
-        model = xgb.XGBClassifier(**params)
-        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=random_seed)
-
-        losses = []
-        for train_idx, val_idx in cv.split(X, y):
-            X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
-            y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
-            model.fit(X_train, y_train)
-            y_prob = model.predict_proba(X_val)[:, 1]
-            losses.append(log_loss(y_val, y_prob))
-
-        return np.mean(losses)
+        losses, sizes = [], []
+        for train_idx, val_idx in folds:
+            val_idx = val_idx[score_mask[val_idx]]
+            if len(val_idx) == 0:
+                continue
+            model = xgb.XGBClassifier(**params)
+            model.fit(X.iloc[train_idx], y.iloc[train_idx], sample_weight=w[train_idx])
+            y_prob = model.predict_proba(X.iloc[val_idx])[:, 1]
+            losses.append(log_loss(y.iloc[val_idx], y_prob, labels=[0, 1]))
+            sizes.append(len(val_idx))
+        return float(np.average(losses, weights=sizes))
 
     study = optuna.create_study(
         direction="minimize",
