@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 
+@pytest.mark.slow
 def test_prepare_loso_inputs_returns_expected_shape():
     from src.enhanced_model_v3 import prepare_loso_inputs
 

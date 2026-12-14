@@ -6,7 +6,7 @@ dependencies = [
     "pandas>=2.0",
     "numpy>=1.24",
     "pyarrow>=14.0",
-    "scikit-learn>=1.3",
+    "scikit-learn>=1.3,<1.8",  # 1.8+ removes LogisticRegression(penalty=...)
     "xgboost>=2.0",
     "optuna>=3.4",
     "rapidfuzz>=3.0",
@@ -34,3 +34,6 @@ build-backend = "setuptools.build_meta"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Slow end-to-end tests over the full raw dataset are opt-in: pytest -m slow
+addopts = "-m 'not slow'"
+markers = ["slow: end-to-end run over the full raw dataset (opt-in via -m slow)"]

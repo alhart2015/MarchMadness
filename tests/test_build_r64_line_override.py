@@ -117,13 +117,9 @@ def test_apply_r64_override_unknown_mode_raises():
         )
 
 
-# --- real-data tests (skip on fresh clone) ---
-
-
 def _real_data_present() -> bool:
     return (
-        Path("output/pairwise_v4.csv").exists()
-        and Path("data/raw/march-machine-learning-2026/MTeams.csv").exists()
+        Path("data/raw/march-machine-learning-2026/MTeams.csv").exists()
         and Path("data/raw/march-machine-learning-2026/MNCAATourneyCompactResults.csv").exists()
         and Path("data/raw/vegas_lines").exists()
     )
@@ -133,7 +129,7 @@ def test_r64_pair_index_real_data_has_32_per_season():
     """For each season 2003-2025 with tournament data, the R64 round
     has exactly 32 games (the 64-team field has 32 R64 matchups)."""
     if not _real_data_present():
-        pytest.skip("Kaggle / Vegas / pairwise_v4 data not present")
+        pytest.skip("raw Kaggle / Vegas data not present")
     from src.build_r64_line_override import _build_r64_pair_index
 
     results = pd.read_csv(
@@ -144,57 +140,29 @@ def test_r64_pair_index_real_data_has_32_per_season():
     assert len(pairs_2019) == 32, f"expected 32 R64 games in 2019, got {len(pairs_2019)}"
 
 
-def test_apply_r64_override_real_data_hard_mode_coverage(tmp_path):
-    """Smoke: apply hard override over all 22 seasons of pairwise_v4.csv;
-    expect coverage >= 0.85 of the 22 * 32 = 704 R64 pairs."""
+def test_apply_r64_override_real_data_hard_mode_coverage(tmp_path, make_seeded_pairwise):
+    """On real results + Vegas lines, hard mode finds a line for >= 85% of
+    R64 games and passes every non-R64 pair through untouched."""
     if not _real_data_present():
-        pytest.skip("Kaggle / Vegas / pairwise_v4 data not present")
+        pytest.skip("raw Kaggle / Vegas data not present")
     from src.build_r64_line_override import apply_r64_override
 
-    out_csv = tmp_path / "pairwise_v4_r64lineblend_hard_sigma11.csv"
+    seasons = [2019, 2023, 2024]  # full 32-game R64 fields
+    v4 = make_seeded_pairwise(seasons)
+    v4_csv = tmp_path / "v4.csv"
+    v4.to_csv(v4_csv, index=False)
+    out_csv = tmp_path / "v4_r64_hard.csv"
     stats = apply_r64_override(
-        v4_csv="output/pairwise_v4.csv",
-        mode="hard", sigma=11.0,
-        out_csv=str(out_csv),
+        v4_csv=str(v4_csv), mode="hard", sigma=11.0, out_csv=str(out_csv),
     )
-    # 22 seasons * 32 = 704 in theory; in practice 2021 (COVID bubble)
-    # only has 20 R64 entries in the Kaggle data so we land near 692.
-    # Tolerate up to 20 missing pairs.
-    assert stats["n_r64_target"] >= 22 * 32 - 20
-    coverage = stats["n_overridden"] / max(stats["n_r64_target"], 1)
+    assert stats["n_r64_target"] == 32 * len(seasons)
+    coverage = stats["n_overridden"] / stats["n_r64_target"]
     assert coverage >= 0.85, f"R64 line coverage {coverage:.2%} below 85%"
-    assert out_csv.exists()
+
     out_df = pd.read_csv(out_csv)
     assert set(out_df.columns) == {"season", "team_a", "team_b", "p_a_wins"}
-
-
-def test_apply_r64_override_mean_real_data_differs_from_hard(tmp_path):
-    """Mean mode should produce a different frame than hard mode (since
-    v4 prob is not exactly equal to vegas prob for most R64 pairs)."""
-    if not _real_data_present():
-        pytest.skip("Kaggle / Vegas / pairwise_v4 data not present")
-    from src.build_r64_line_override import apply_r64_override
-
-    hard_csv = tmp_path / "hard.csv"
-    mean_csv = tmp_path / "mean.csv"
-    apply_r64_override("output/pairwise_v4.csv", "hard", 11.0, str(hard_csv))
-    apply_r64_override("output/pairwise_v4.csv", "mean", 11.0, str(mean_csv))
-    a = pd.read_csv(hard_csv).sort_values(["season", "team_a", "team_b"]).reset_index(drop=True)
-    b = pd.read_csv(mean_csv).sort_values(["season", "team_a", "team_b"]).reset_index(drop=True)
-    assert (a["p_a_wins"] != b["p_a_wins"]).any(), "hard and mean produced identical frames"
-
-
-def test_sigma_sweep_ll_picks_a_finite_minimum():
-    """Smoke: sweep produces a finite LL at each sigma and they're not
-    all equal (the override is actually using sigma)."""
-    if not _real_data_present():
-        pytest.skip("real data not present")
-    from src.build_r64_line_override import sigma_sweep_ll
-
-    rows = sigma_sweep_ll("output/pairwise_v4.csv", sigmas=[9.0, 11.0, 13.0])
-    assert len(rows) == 3
-    lls = [r["ll"] for r in rows]
-    assert all(np.isfinite(ll) and 0.3 < ll < 0.8 for ll in lls), \
-        f"LL out of plausible range: {lls}"
-    # Different sigmas must produce different LLs.
-    assert lls[0] != lls[1] or lls[1] != lls[2]
+    merged = v4.merge(out_df, on=["season", "team_a", "team_b"], suffixes=("_in", "_out"))
+    assert len(merged) == len(v4) == len(out_df)
+    # Tolerance absorbs CSV float round-trip; overrides move p by far more.
+    n_changed = (~np.isclose(merged["p_a_wins_in"], merged["p_a_wins_out"], atol=1e-12)).sum()
+    assert n_changed == stats["n_overridden"]

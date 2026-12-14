@@ -1,11 +1,9 @@
 """Unit tests for src/eval_v4_calibration.py."""
 from __future__ import annotations
 
-import json
 import tempfile
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -116,54 +114,6 @@ def test_summarize_cell_computes_wlt_and_biggest_swing():
     assert out["total"] == 2069 + 9
 
 
-def _real_v8_present() -> bool:
-    return Path("output/pairwise_v8.csv").exists() and Path(
-        "data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv"
-    ).exists()
-
-
-# Canonical baseline regenerated under XGB 3.2.0 on 2026-05-14
-# (was 2069 under XGB 2.x). See TODO.md tech-debt entry.
-CANONICAL_V8_TOTAL = 2034.0
-
-
-@pytest.mark.skipif(not _real_v8_present(), reason="canonical pairwise_v8.csv missing")
-def test_global_T_anchor_cell_reproduces_canonical():
-    """T=1.0 must score CANONICAL_V8_TOTAL to FP precision. Phase-1 anchor."""
-    from src.eval_v4_calibration import run_global_T_sweep
-
-    out = run_global_T_sweep(
-        v8_csv="output/pairwise_v8.csv",
-        T_grid=[1.0],
-        baseline_total=CANONICAL_V8_TOTAL,
-    )
-    assert "anchor" in out
-    assert out["anchor"]["matches"] is True
-    assert out["anchor"]["total"] == pytest.approx(CANONICAL_V8_TOTAL, abs=1e-9)
-    assert len(out["cells"]) == 1
-    cell = out["cells"][0]
-    assert cell["T"] == 1.0
-    assert cell["total"] == pytest.approx(CANONICAL_V8_TOTAL, abs=1e-9)
-    assert cell["delta_total"] == pytest.approx(0.0, abs=1e-9)
-
-
-@pytest.mark.skipif(not _real_v8_present(), reason="canonical pairwise_v8.csv missing")
-def test_per_round_greedy_anchor_all_one_reproduces_canonical():
-    """All-1 per-round vector reproduces CANONICAL_V8_TOTAL to FP precision."""
-    from src.eval_v4_calibration import run_per_round_greedy
-
-    out = run_per_round_greedy(
-        v8_csv="output/pairwise_v8.csv",
-        T_grid=[1.0],  # singleton grid -- only T=1 available
-        round_order=["R64", "R32", "S16", "E8", "F4_NCG"],
-        baseline_total=CANONICAL_V8_TOTAL,
-    )
-    assert "anchor" in out
-    assert out["anchor"]["total"] == pytest.approx(CANONICAL_V8_TOTAL, abs=1e-9)
-    assert out["winning_T"] == {b: 1.0 for b in ("R64", "R32", "S16", "E8", "F4_NCG")}
-    assert out["winning_cell"]["total"] == pytest.approx(CANONICAL_V8_TOTAL, abs=1e-9)
-
-
 def test_per_round_greedy_monotonic_improvement_in_chain():
     """Each greedy step's chosen-cell total >= previous step's. Tested
     against a forced-pass synthetic scoring stub via monkeypatch.
@@ -231,28 +181,3 @@ def test_per_round_greedy_monotonic_improvement_in_chain():
     # Monotonic invariant.
     for i in range(1, len(chain)):
         assert chain[i]["total_after_step"] >= chain[i - 1]["total_after_step"]
-
-
-@pytest.mark.skipif(
-    not (Path("output/pairwise_v4.csv").exists()
-         and Path("output/pairwise_v8.csv").exists()
-         and Path("data/raw/march-machine-learning-2026/MNCAATourneyCompactResults.csv").exists()),
-    reason="canonical CSVs / Kaggle data missing",
-)
-def test_phase2_anchor_T_one_reproduces_canonical_v8():
-    """Phase 2 retrain on T=1.0-scaled v4 (== unmodified v4) reproduces
-    canonical pairwise_v8.csv byte-equal. Spec Phase-2 anchor.
-
-    This test is the slowest in the suite (~50s/season * 22 = ~20 min)
-    so it is implicitly slow-marked; CI may skip via -m 'not slow'."""
-    from src.eval_v4_calibration import run_phase2
-
-    out = run_phase2(
-        v4_csv="output/pairwise_v4.csv",
-        winning_config=1.0,
-        baseline_v8_csv="output/pairwise_v8.csv",
-        out_csv="output/pairwise_v8_phase2_anchor.csv",
-    )
-    assert out["anchor"]["matches"] is True
-    assert out["anchor"]["max_abs_diff"] < 1e-9
-    Path("output/pairwise_v8_phase2_anchor.csv").unlink(missing_ok=True)

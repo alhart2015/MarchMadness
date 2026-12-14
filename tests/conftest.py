@@ -1,7 +1,13 @@
 """Shared test fixtures."""
 
+from itertools import combinations
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 import pytest
+
+RAW_KAGGLE_DIR = Path(__file__).resolve().parents[1] / "data" / "raw" / "march-machine-learning-2026"
 
 
 @pytest.fixture
@@ -102,3 +108,33 @@ def sample_config(tmp_path):
             "strategies": ["chalk", "expected_value"],
         },
     }
+
+
+@pytest.fixture(scope="session")
+def make_seeded_pairwise():
+    """Factory for a pairwise-probability frame over real tournament fields.
+
+    Builds every (team_a < team_b) pair of seeded teams for the requested
+    seasons from the raw Kaggle seeds file, with p_a_wins drawn from a
+    seeded RNG. Lets bracket-scoring code run against real bracket
+    structure without depending on any generated output/ artifact.
+    Skips when the raw Kaggle data is not unpacked.
+    """
+    seeds_csv = RAW_KAGGLE_DIR / "MNCAATourneySeeds.csv"
+    if not seeds_csv.exists():
+        pytest.skip("raw Kaggle data missing -- tar -xzf data/training_data.tar.gz -C data/raw/")
+    seeds = pd.read_csv(seeds_csv)
+
+    def _make(seasons, rng_seed=0):
+        rng = np.random.default_rng(rng_seed)
+        rows = []
+        for season in seasons:
+            teams = sorted(int(t) for t in seeds.loc[seeds.Season == season, "TeamID"])
+            assert teams, f"no seeds for season {season}"
+            for a, b in combinations(teams, 2):
+                rows.append((season, a, b))
+        df = pd.DataFrame(rows, columns=["season", "team_a", "team_b"])
+        df["p_a_wins"] = rng.uniform(0.02, 0.98, len(df))
+        return df
+
+    return _make

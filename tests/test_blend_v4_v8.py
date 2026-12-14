@@ -1,5 +1,4 @@
 """Tests for src.blend_v4_v8.BlendEvaluator and src.score_v13_blend.make_blend."""
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -7,16 +6,20 @@ from src.blend_v4_v8 import BlendEvaluator
 from src.score_v13_blend import make_blend, bucket_for_p
 
 
-@pytest.fixture(scope="module")
-def v8():
-    return pd.read_csv("output/pairwise_v8.csv")
+# Two independent synthetic probability frames over real tournament
+# fields. The properties below hold for any probabilities, so the tests
+# do not depend on any generated output/ artifact.
+SEASONS = [2019, 2023, 2024]
 
 
 @pytest.fixture(scope="module")
-def v4():
-    return pd.read_csv("output/pairwise_v4.csv").drop_duplicates(
-        ["season", "team_a", "team_b"], keep="last"
-    )
+def v8(make_seeded_pairwise):
+    return make_seeded_pairwise(SEASONS, rng_seed=8)
+
+
+@pytest.fixture(scope="module")
+def v4(make_seeded_pairwise):
+    return make_seeded_pairwise(SEASONS, rng_seed=4)
 
 
 @pytest.fixture(scope="module")
@@ -24,12 +27,15 @@ def evaluator():
     return BlendEvaluator()
 
 
-def test_evaluator_total_matches_score_pairwise_path(v8, evaluator):
-    """BlendEvaluator.score_probs_df should equal score_chalk_brackets.score_pairwise_path
-    on the canonical v8 frame, to machine precision."""
+def test_evaluator_total_matches_score_pairwise_path(v8, evaluator, tmp_path):
+    """The fast in-memory BlendEvaluator must score a frame exactly as the
+    reference file-based scorer score_chalk_brackets.score_pairwise_path."""
     from src.score_chalk_brackets import score_pairwise_path
+    path = tmp_path / "v8.csv"
+    v8.to_csv(path, index=False)
     pts = evaluator.score_probs_df(v8)
-    ref = score_pairwise_path("output/pairwise_v8.csv")["per_season_pts"]
+    ref = score_pairwise_path(str(path))["per_season_pts"]
+    assert set(pts) == set(SEASONS) == set(ref)
     for s in pts:
         assert abs(pts[s] - ref[s]) < 1e-9, f"season {s} differs: {pts[s]} vs {ref[s]}"
 
@@ -91,16 +97,3 @@ def test_make_blend_toss_up_only():
 # Locked-in v13 production score on the committed pairwise_v8_ens30.csv +
 # pairwise_v4.csv inputs. Update only if you regenerate either input.
 EXPECTED_V13_TOTAL = 2106
-
-
-def test_v13_total_reproduces(tmp_path):
-    """Running v13 with the canonical v8-ens30 input should produce EXPECTED_V13_TOTAL."""
-    from src.score_v13_blend import main
-    total = main([
-        "--v8", "output/pairwise_v8_ens30.csv",
-        "--v4", "output/pairwise_v4.csv",
-        "--alpha", "0.6",
-        "--upper-edge", "0.55",
-        "--out", str(tmp_path / "v13.csv"),
-    ])
-    assert int(total) == EXPECTED_V13_TOTAL, f"v13 should score {EXPECTED_V13_TOTAL}, got {total}"

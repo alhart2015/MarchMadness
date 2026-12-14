@@ -16,6 +16,10 @@ Default Windows console encoding is cp1252, which crashes on em dashes, arrows, 
 
 `pytest` is a gate, not a suggestion. A failing test means the code is broken, not the test -- fix the code. If a test genuinely needs to change (e.g., a new model version legitimately changes a probability), state the reason explicitly and get user confirmation before editing. The integration tests in `tests/test_integration.py` exercise the full pipeline; never silently weaken them to make an unrelated change pass.
 
+**Tests assert that code works, not what generated data contains.** Never read a generated artifact (`output/*.csv`, `output/*.json`) in a test, and never hardcode a model or bracket score (e.g. "v8 scores 2034") as an assertion -- those break on any environment or regeneration change and pass even when the code is wrong. Use small synthetic frames, or the immutable raw inputs (`data/raw/` from `training_data.tar.gz`) when real structure matters (`make_seeded_pairwise` in `tests/conftest.py` builds a pairwise frame over real tournament fields). Assert invariants: identities, symmetry, determinism, LOSO isolation, schema/row preservation. Production scores belong in `TODO.md`/findings notes, not tests. Full-dataset end-to-end tests are marked `@pytest.mark.slow` and excluded from the default run.
+
+**Environment is pinned in `requirements-lock.txt`.** Set up with `python -m venv .venv && .venv/Scripts/python -m pip install -r requirements-lock.txt -e .`. Probability artifacts are only byte-reproducible within the same locked environment; if you intentionally upgrade, regenerate the lock and any canonical artifacts in the same PR.
+
 ## Project shape
 
 **Probabilistic NCAA tournament bracket prediction toolkit.** Pipeline stages sharing a common feature/model core:
@@ -86,7 +90,7 @@ You are operating within a constrained context window and strict system prompts.
 4. **FORCED VERIFICATION -- END-OF-EFFORT CHECKLIST.** Your internal tools mark file writes as successful even if the code is broken. You are FORBIDDEN from reporting a task as complete until you have run the following at the repo root and fixed every failure:
 
    - `pytest -v` -- all tests must pass. If the change is narrowly scoped, a relevant subset is acceptable; state which subset you ran.
-   - For tasks that touch ingest, team mapping, or feature assembly: run `pytest -v tests/test_ingest tests/test_features tests/test_integration.py` even if your change is elsewhere -- these are the seams that catch dtype regressions and cross-source join breakage.
+   - For tasks that touch ingest, team mapping, or feature assembly: run `pytest -v tests/test_ingest tests/test_features tests/test_integration.py` even if your change is elsewhere -- these are the seams that catch dtype regressions and cross-source join breakage. Also run the opt-in slow tier: `pytest -m slow`.
    - For tasks that change model code or features that flow into training: at minimum, run `python src/enhanced_model_v3.py` (or whichever pipeline is current) on a recent season and confirm log loss and accuracy are in the expected range. State the numbers in your final message. A silent regression from 0.456 -> 0.55 log loss is the kind of thing that ships unnoticed if you skip this.
 
    Paste the output (or a concise summary) into your final message as evidence. Never just claim "checks pass" -- show the commands you ran and what they returned.
