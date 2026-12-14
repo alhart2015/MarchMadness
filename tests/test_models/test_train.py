@@ -117,9 +117,11 @@ def test_seed_ensemble_averages_member_probabilities():
 
 
 def test_load_params_by_season_accepts_per_holdout_and_refuses_shared():
-    from src.enhanced_model_v3 import load_params_by_season
+    from src.models.stage1 import dump_params_by_season, load_params_by_season
 
     out = load_params_by_season('{"by_season": {"2003": {"max_depth": 3}}}')
     assert out == {2003: {"max_depth": 3}}
     with pytest.raises(ValueError, match="leaks tuning"):
         load_params_by_season('{"max_depth": 3, "n_estimators": 300}')
+    params = {2004: {"max_depth": 2}, 2003: {"max_depth": 3}}
+    assert load_params_by_season(dump_params_by_season(params)) == params

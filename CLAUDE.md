@@ -53,24 +53,34 @@ Their code, and every closed experiment driver, was deleted 2026-12-14;
 
 ## Production pipeline
 
-Production is stage 1 alone: XGB on 67 team-season feature diffs
-(`src/enhanced_model_v3.py`; yes, the v3 script makes "v4"), weighted
-tournament + late-season games, season-grouped slope-only Platt
+Production is stage 1 alone ("v4"): XGB on 67 team-season feature diffs,
+weighted tournament + late-season games, season-grouped slope-only Platt
 calibration, hyperparameters tuned inside each LOSO holdout, five seeds
 (`STAGE1_SEEDS`) averaged.
+
+| Module | Role |
+|---|---|
+| `src/ingest/raw.py`, `src/ingest/team_mapping.py` | Load raw data; resolve KenPom/Vegas names to `TeamID` |
+| `src/features/stage1.py` | `build_stage1_features()` -> `FeatureSet` (matrix, 67 feature cols, games, top-80 sets) |
+| `src/features/{team_season,vegas,late_season,coach,...}.py` | The feature computations |
+| `src/models/loso.py` | `run_loso(features, model)`: model-agnostic LOSO, pairwise frame + per-season metrics |
+| `src/models/stage1.py` | `Stage1XGB` (the production model) and the model interface any new model implements |
+| `src/score_chalk_brackets.py` | The bracket-points metric |
+
+A new model class is a `fit(X, y, sample_weight, groups, holdout)` object
+passed to `run_loso`; it sees exactly the production features, splits and
+weights.
 
 | Output (force-added) | Producer | Runtime |
 |---|---|---|
 | `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~25 min |
-| `output/v4_loso_params_by_season.json` (per-holdout tuned params; `MM_TUNED_PARAMS_V3` for leak-free ablations) | same run | -- |
+| `output/v4_loso_params_by_season.json` (per-holdout tuned params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
 
 There is no forward-prediction (prediction-year bracket) path on the
-fixed pipeline yet (#43). Feature computation lives in the two scripts
-`src/enhanced_model.py` (data loading, base features) and
-`enhanced_model_v3.py` (Vegas, KenPom, LOSO), not in `src/features/`;
-moving it into the library is planned. Other entry points:
-`score_chalk_brackets` (the metric), `ablate_v4` (feature ablations),
-`kaggle_submission`, `pool_optimizer`.
+fixed pipeline yet, and no Kaggle submission writer (#43). Other entry
+point: `ablate_stage1` (feature ablations). `src/pool_optimizer.py` is
+not usable: it reads 2026 bracket files written by the pre-leak-fix model,
+and nothing can regenerate them (#45 replaces it).
 
 ## Setup
 
