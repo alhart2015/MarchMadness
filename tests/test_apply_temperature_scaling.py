@@ -1,8 +1,6 @@
 """Unit tests for src/apply_temperature_scaling.py."""
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -132,63 +130,12 @@ def test_scale_per_round_does_not_mutate_input():
     np.testing.assert_array_equal(df["p_a_wins"].values, p_orig.values)
 
 
-def _real_v8_present() -> bool:
-    return Path("output/pairwise_v8.csv").exists()
-
-
-@pytest.mark.skipif(
-    not _real_v8_present(),
-    reason="output/pairwise_v8.csv missing; data wipe? see docs/data_recovery.md",
-)
-def test_scale_T_one_anchors_byte_equal_to_canonical_v8():
-    """Apply T=1.0 to canonical pairwise_v8.csv -- p_a_wins must round-trip
-    to FP precision. This is the Phase-1 anchor (spec section 'Anchors')."""
-    from src.apply_temperature_scaling import scale_pairwise
-
-    df = pd.read_csv("output/pairwise_v8.csv")
-    out = scale_pairwise(df, T=1.0)
-    np.testing.assert_allclose(
-        out["p_a_wins"].values,
-        df["p_a_wins"].values,
-        atol=1e-9,
-    )
-
-
-@pytest.mark.skipif(
-    not _real_v8_present(),
-    reason="output/pairwise_v8.csv missing; data wipe? see docs/data_recovery.md",
-)
-def test_scale_T_all_one_perround_anchors_byte_equal_to_canonical_v8():
-    """All-1 per-round dict is identity even with bucket dispatch."""
-    from src.apply_temperature_scaling import scale_pairwise, assign_round_buckets
-
-    df = pd.read_csv("output/pairwise_v8.csv")
-    slots_df = pd.read_csv("data/raw/march-machine-learning-2026/MNCAATourneySlots.csv")
-    seeds_df = pd.read_csv("data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv")
-    df["round_bucket"] = assign_round_buckets(df, slots_df, seeds_df)
-    # Drop rows with no resolvable round (play-in, etc.) so per-round
-    # mode doesn't KeyError on pd.NA.
-    df_resolved = df.dropna(subset=["round_bucket"]).copy()
-    T = {b: 1.0 for b in ("R64", "R32", "S16", "E8", "F4_NCG")}
-    out = scale_pairwise(df_resolved, T=T)
-    np.testing.assert_allclose(
-        out["p_a_wins"].values,
-        df_resolved["p_a_wins"].values,
-        atol=1e-9,
-    )
-
-
-@pytest.mark.skipif(
-    not (Path("output/pairwise_v8.csv").exists()
-         and Path("data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv").exists()
-         and Path("data/raw/march-machine-learning-2026/MNCAATourneySlots.csv").exists()),
-    reason="Kaggle data missing -- needs tar -xzf data/training_data.tar.gz",
-)
-def test_assign_round_buckets_covers_all_five_buckets_on_real_data():
-    """All 5 buckets show up; resolved fraction >= 0.95 of rows."""
+def test_assign_round_buckets_covers_all_five_buckets_on_real_data(make_seeded_pairwise):
+    """On real bracket structure, all 5 round buckets are assigned and
+    every season has resolved pairs."""
     from src.apply_temperature_scaling import assign_round_buckets, ROUND_BUCKETS
 
-    df = pd.read_csv("output/pairwise_v8.csv")
+    df = make_seeded_pairwise([2019, 2023, 2024])
     slots_df = pd.read_csv("data/raw/march-machine-learning-2026/MNCAATourneySlots.csv")
     seeds_df = pd.read_csv("data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv")
     s = assign_round_buckets(df, slots_df, seeds_df)

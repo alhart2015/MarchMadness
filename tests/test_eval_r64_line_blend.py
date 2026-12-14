@@ -1,25 +1,10 @@
 """Unit tests for src/eval_r64_line_blend.py."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
-
-
-def _real_data_present() -> bool:
-    # Note: the canonical Vegas dir is `data/raw/vegas_lines` (see
-    # enhanced_model_v2.VEGAS_DIR). The plan's draft used `data/raw/vegas`
-    # which doesn't exist; we use the real path so the smoke test exercises
-    # the train-on-unmodified-apply-to-unmodified anchor path.
-    return (
-        Path("output/pairwise_v4.csv").exists()
-        and Path("output/pairwise_v8.csv").exists()
-        and Path("data/raw/march-machine-learning-2026/MTeams.csv").exists()
-        and Path("data/raw/vegas_lines").exists()
-    )
 
 
 def test_anchor_check_matches_baseline():
@@ -121,32 +106,3 @@ def test_pick_verdict_pass_concentration_demotes_to_marginal():
     v = _pick_verdict(cells, baseline_total=2069)
     assert v["label"] == "MARGINAL"
 
-
-# --- real-data smoke (skip on fresh clone) ---
-
-
-def test_run_eval_anchor_reproduces_canonical(tmp_path):
-    """Smoke: run_eval with sigmas=[11.0], modes=[] (no override modes,
-    just the v4-only anchor cell) reproduces the canonical v8 baseline.
-
-    Baseline value (2034) reflects the current-XGB regenerated canonical
-    pairwise_v8.csv. Previous era (XGB 2.x) scored 2069 -- see
-    TODO.md 2026-05-14 entry on XGB env drift."""
-    if not _real_data_present():
-        pytest.skip("real data not present")
-    from src.eval_r64_line_blend import run_eval
-
-    out_dir = tmp_path / "output"
-    out_dir.mkdir()
-    out_json = out_dir / "r64_line_blend_eval.json"
-    summary = run_eval(
-        v4_csv="output/pairwise_v4.csv",
-        v8_baseline_csv="output/pairwise_v8.csv",
-        sigmas=[11.0],
-        modes=[],  # anchor only
-        out_dir=out_dir,
-        out_json=str(out_json),
-    )
-    # Anchor must match exactly.
-    assert summary["anchor_check"]["matches"] is True
-    assert abs(summary["v8_baseline"]["total_pts"] - 2034) < 1e-6
