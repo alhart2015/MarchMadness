@@ -21,7 +21,7 @@ inside each holdout, so no season is scored by a model tuned on it.
 | Frame | Bracket pts (22 seasons) | Tourney log loss |
 |---|---|---|
 | Vegas closing lines | -- | 0.545 |
-| **Model (production)** | **1912** | **0.555** (acc 70.1%) |
+| **Model (production)** | **1964** | **0.556** (acc 70.0%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.
@@ -45,7 +45,7 @@ tar -xzf data/training_data.tar.gz -C data/raw/
 ## Pipeline
 
 ```bash
-python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v4.csv (~25 min)
+python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v4.csv (~3 min)
 ```
 
 Forward prediction for a new tournament is not yet wired to the fixed

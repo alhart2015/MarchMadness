@@ -107,3 +107,26 @@ def test_without_drops_features_and_rejects_unknown():
     assert fs.feature_cols == ["f", "g"]  # original untouched
     with pytest.raises(ValueError, match="not stage-1 features"):
         fs.without(["nope"])
+
+
+class FakeTuner(SpyModel):
+    """Picklable model that 'tunes' a per-holdout param, like Stage1XGB."""
+
+    def __init__(self):
+        super().__init__()
+        self.tuned_params_ = {}
+
+    def fit(self, X, y, sample_weight, groups, holdout):
+        self.tuned_params_[int(holdout)] = {"n_train_rows": len(X)}
+        return self
+
+
+def test_parallel_matches_serial_and_collects_tuned_params():
+    fs = _feature_set()
+    serial_model, parallel_model = FakeTuner(), FakeTuner()
+    serial = run_loso(fs, serial_model, verbose=False)
+    parallel = run_loso(fs, parallel_model, verbose=False, n_jobs=2)
+    pd.testing.assert_frame_equal(serial.pairwise, parallel.pairwise)
+    pd.testing.assert_frame_equal(serial.per_season, parallel.per_season)
+    assert parallel_model.tuned_params_ == serial_model.tuned_params_
+    assert set(parallel_model.tuned_params_) == set(SEASONS)

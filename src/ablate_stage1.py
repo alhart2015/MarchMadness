@@ -22,7 +22,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.features.stage1 import build_stage1_features
-from src.models.loso import run_loso
+from src.models.loso import default_n_jobs, run_loso
 from src.models.stage1 import STAGE1_SEEDS, Stage1XGB, load_params_by_season
 from src.score_chalk_brackets import score_pairwise_path
 
@@ -74,7 +74,7 @@ def main(argv=None) -> int:
     rows = []
     for tag, dropped in plan:
         res = run_loso(fs.without(dropped), Stage1XGB(seeds=seeds, params_by_season=params),
-                       verbose=False)
+                       verbose=False, n_jobs=default_n_jobs(len(params)))
         rows.append({"ablation": tag, "n_features": len(fs.feature_cols) - len(dropped),
                      "log_loss": res.pooled_log_loss, "accuracy": res.pooled_accuracy,
                      "bracket_pts": bracket_points(res.pairwise)})
