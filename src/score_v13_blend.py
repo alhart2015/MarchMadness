@@ -5,7 +5,8 @@ v8 frame at alpha=0.6 when max(p_v4, 1-p_v4) < 0.55, else pure v4.
 
 Architecture motivation, audit findings, and the 22-season LOSO backtest
 result (2106 brkt pts vs 2034 same-env v8 single-seed baseline) live in
-TODO.md under the 2026-05-14 Done entry.
+docs/history.md under the 2026-05-14 Done entry (current locked-env
+numbers: CLAUDE.md scorecard).
 """
 from __future__ import annotations
 
