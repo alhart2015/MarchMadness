@@ -14,7 +14,7 @@ construction: `score_chalk_brackets.score_pairwise_path` picks chalk by
 `p > 0.5`, and temperature scaling is monotone in p, so it can never flip a
 chalk pick regardless of T. All 7 Phase 1 T cells returned delta=0. Phase 2 --
 retraining v8 on rescaled v4 probabilities -- is NOT monotone and produced
-delta=+10 brkt pts at T ∈ {0.85, 1.15, 1.50} over 22 LOSO seasons (W/L/T
+delta=+10 brkt pts at T in {0.85, 1.15, 1.50} over 22 LOSO seasons (W/L/T
 3/1/18); this clears the +10 MARGINAL bar. Per spec: candidate, no swap.
 Calibration-shape lane closes with MARGINAL; roster-level returning-experience
 promoted to Active queue #1 by elimination.
@@ -59,7 +59,7 @@ Phase 2 retrained v8 on a v4 frame whose `p_a_wins` feature was temperature-
 scaled before training (i.e., XGB sees a rescaled feature during fit, and its
 learned splits produce different output even at test-time with T=1.0 applied
 to the test rows -- since the training distribution was shifted). Four cells
-over T ∈ {0.85, 1.15, 1.50, 2.00}:
+over T in {0.85, 1.15, 1.50, 2.00}:
 
 | T | verdict | delta_total | drop_best | W/L/T | biggest_swing | anchor_max_abs_diff |
 |---|---------|------------|-----------|-------|---------------|---------------------|
@@ -95,7 +95,7 @@ XGB on T=0.85-rescaled v4 happens to be nearly identical to T=1.15 and T=1.50
 for 18 of 22 seasons. The 3 seasons where chalk picks do differ (2011, 2016,
 2024) are near-50/50 games where the rescaling nudges a feature value across
 a histogram bin edge in the same direction for all three T values. The
-audit-derived rationale for choosing these T values (Vegas → sharpen; 538 →
+audit-derived rationale for choosing these T values (Vegas -> sharpen; 538 ->
 soften) was a red herring: both pick sets are driven by the same few bin-edge
 crossings.
 
@@ -119,7 +119,7 @@ This is the cleanest sanity check in the sweep: T=2.00 collapsing to the
 canonical baseline proves the pipeline works correctly -- take v4's signal to
 zero and you get a model that ignores it.
 
-## Per-Season Breakdown (Winning Cells: T ∈ {0.85, 1.15, 1.50})
+## Per-Season Breakdown (Winning Cells: T in {0.85, 1.15, 1.50})
 
 All three cells produce identical per-season deltas:
 
@@ -148,7 +148,7 @@ All three cells produce identical per-season deltas:
 | 2024 | +3 | **first non-null result for the Kaggle year on this branch** |
 | 2025 | 0 | |
 
-Total: +4 + 4 + 3 - 1 = **+10** (drop_best: remove 2011 → +6).
+Total: +4 + 4 + 3 - 1 = **+10** (drop_best: remove 2011 -> +6).
 
 **2024 finally moves (+3).** Every prior experiment on this branch returned
 delta=0 for 2024 (R64-blend FAIL +0; Phase 1 +0). This is the first non-null
@@ -191,15 +191,15 @@ engineering on top of v4's existing features.
 
 **Queue reorganization:**
 - v4 calibration-shape engineering: Done (MARGINAL, this PR).
-- **Roster-level returning-experience (was #4) → Active queue #1 by
+- **Roster-level returning-experience (was #4) -> Active queue #1 by
   elimination.** The R64-blend FAIL + calibration-shape MARGINAL together
   strengthen the case that the performance ceiling is a feature-space gap,
   not a calibration-shape gap. Roster-level experience is structurally different
   from anything in v4's 67-feature stack; it's the strongest remaining external-
   data candidate.
-- MLP (was #2) → #2. Unchanged.
-- Full Bayesian BT (was #3) → #3. Unchanged.
-- Pre-tournament Vegas futures (was #5) → #4. Demoted to #4 (was #5) by
+- MLP (was #2) -> #2. Unchanged.
+- Full Bayesian BT (was #3) -> #3. Unchanged.
+- Pre-tournament Vegas futures (was #5) -> #4. Demoted to #4 (was #5) by
   elimination (one fewer item above it).
 
 **Meta-lesson recorded:** The production gate (chalk scoring) is monotone-
@@ -217,7 +217,7 @@ calibration scheme applied to v8's output.
    2016, 2024) that together contribute +11 of +10 gross (i.e., the lone loss
    in 2004 is -1). The plateau pattern (all three T values give the same picks)
    means these three seasons' chalk games happened to have near-50/50 v4 probs
-   that the XGB retrain moved in the same direction for T ∈ {0.85, 1.50}. A
+   that the XGB retrain moved in the same direction for T in {0.85, 1.50}. A
    one-season holdout on 2011 or 2016 would reduce the result to +6 or +7 --
    marginal at best.
 
@@ -280,5 +280,5 @@ Post-hoc temperature scaling on v8's chalk-scored output is null by
 construction; retraining v8 on rescaled v4 lifts bracket points by +10 over
 22 LOSO seasons (MARGINAL band) but the lift is XGB-histogram-binning, not
 calibration-shape correction, as evidenced by identical per-season deltas
-across T ∈ {0.85, 1.15, 1.50} spanning both sharpening and softening
+across T in {0.85, 1.15, 1.50} spanning both sharpening and softening
 directions.

@@ -7,7 +7,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-RAW_KAGGLE_DIR = Path(__file__).resolve().parents[1] / "data" / "raw" / "march-machine-learning-2026"
+from src.config import data_path
+
+RAW_KAGGLE_DIR = data_path("mania_dir")
 
 
 @pytest.fixture
@@ -71,42 +73,17 @@ def sample_seeds():
 
 
 @pytest.fixture
-def sample_config(tmp_path):
-    """Minimal config dict for testing."""
+def sample_config():
+    """Minimal valid config dict (schema of config.yaml)."""
     return {
         "data": {
-            "kaggle_dir": str(tmp_path / "raw"),
-            "cache_dir": str(tmp_path / "cache"),
-            "processed_dir": str(tmp_path / "processed"),
-            "team_overrides": str(tmp_path / "overrides.csv"),
+            "mania_dir": "data/raw/mania",
+            "kenpom_csv": "data/raw/kenpom.csv",
+            "vegas_dir": "data/raw/vegas",
+            "team_overrides": "data/overrides.csv",
         },
-        "seasons": {
-            "train_start": 2003,
-            "train_end": 2025,
-            "predict_season": 2026,
-        },
-        "efficiency": {
-            "iterations": 15,
-            "recency_half_life_days": 30,
-            "home_court_advantage": 3.5,
-            "ridge_alpha": 1.0,
-        },
-        "matching": {
-            "auto_accept_threshold": 85,
-            "review_threshold": 70,
-            "algorithm": "token_sort_ratio",
-        },
-        "model": {
-            "random_seed": 42,
-            "n_simulations": 10000,
-        },
-        "massey": {
-            "systems": ["POM", "SAG", "BPI", "TRK", "RPI"],
-        },
-        "bracket": {
-            "scoring": [1, 2, 4, 8, 16, 32],
-            "strategies": ["chalk", "expected_value"],
-        },
+        "seasons": {"first_season": 2003, "predict_season": 2027},
+        "bracket": {"scoring": [1, 2, 4, 8, 16, 32]},
     }
 
 

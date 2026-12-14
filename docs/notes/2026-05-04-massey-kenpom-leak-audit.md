@@ -51,7 +51,7 @@ that only opens a fix PR if a leak is found.
      (`generate_bracket_real.py`, `run_pipeline.py`). 26-column module-
      level constant. Excludes `ROUND` today; **left untouched in this
      PR** because the surrounding file has pre-existing non-ASCII
-     box-drawing characters (`─`) and the live-bracket leak class is
+     box-drawing characters (`-`) and the live-bracket leak class is
      limited (2026 KenPom rows have `ROUND=0` for an in-progress
      season). Recommended followup: ASCII-clean the file in a separate
      PR and add the same defensive comment.

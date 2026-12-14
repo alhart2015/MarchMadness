@@ -193,7 +193,7 @@ metric -- and it sits inside a known-failed gate clause anyway.
 
 **Marginal-rejections list closes.** PR 16/24/25 closed three of the
 five named candidates from `docs/notes/2026-05-04-v9c-clean-rerun.md`
-§ Follow-ups item 2. Two remain (Colley clause-2 delta `+0.0053`,
+S Follow-ups item 2. Two remain (Colley clause-2 delta `+0.0053`,
 Massey-decay-hl=14d clause-2 delta `+0.0057`); both are smaller
 clause-2 LL deltas on a different (Massey-MOV) gate than the
 LL-blend gate the three closed candidates share, so they are not

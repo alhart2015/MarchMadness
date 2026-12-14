@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Re-run PR 12's 3-clause LL-blend gate (`src/diagnose_bt_vs_v4.py`) with the clean `pairwise_v4.csv` from main (PR 23's force-add) and apply a verdict-dependent decision: PASS → promote plain BT bracket-points re-test (PR 17 redo) to next sub-priority; FAIL → drop plain BT from the marginal-rejections list. Add a `--curve-out` flag to expose the full LL(w) curve so the findings doc can characterize shape, not just optimum.
+**Goal:** Re-run PR 12's 3-clause LL-blend gate (`src/diagnose_bt_vs_v4.py`) with the clean `pairwise_v4.csv` from main (PR 23's force-add) and apply a verdict-dependent decision: PASS -> promote plain BT bracket-points re-test (PR 17 redo) to next sub-priority; FAIL -> drop plain BT from the marginal-rejections list. Add a `--curve-out` flag to expose the full LL(w) curve so the findings doc can characterize shape, not just optimum.
 
 **Architecture:** Single-script change (`src/diagnose_bt_vs_v4.py`) gated by a 1-test TDD cycle, then a one-shot diagnostic run against existing tracked CSVs (`output/pairwise_bt.csv` from PR 12, `output/pairwise_v4.csv` from PR 23). All compute is small (~10 sec total). No production-side changes. Reproducibility check (BT byte-equality) before drawing conclusions.
 
@@ -54,14 +54,14 @@ Expected: same 32-char hex hash as Step 2 (hashes should match).
 ```bash
 cmp output/pairwise_bt.csv output/pairwise_bt_repro.csv && echo "BYTE-EQUAL: proceed" || echo "MISMATCH: halt and investigate"
 ```
-Expected: `BYTE-EQUAL: proceed`. If `MISMATCH`, stop the plan, surface the diff to the user, do NOT continue to Task 2 — the assumption "BT is unchanged across leaky→clean transition" is load-bearing for the spec's conclusions.
+Expected: `BYTE-EQUAL: proceed`. If `MISMATCH`, stop the plan, surface the diff to the user, do NOT continue to Task 2 -- the assumption "BT is unchanged across leaky->clean transition" is load-bearing for the spec's conclusions.
 
 - [ ] **Step 6: Cleanup temp file**
 
 ```bash
 rm output/pairwise_bt_repro.csv && echo "TEMP-CLEAN"
 ```
-Expected: `TEMP-CLEAN`. No file in `output/` named `pairwise_bt_repro.csv`. Note: this task does NOT commit anything — it's a procedural gate.
+Expected: `TEMP-CLEAN`. No file in `output/` named `pairwise_bt_repro.csv`. Note: this task does NOT commit anything -- it's a procedural gate.
 
 ---
 
@@ -222,23 +222,23 @@ Expected: `pairwise_v4.csv` ~48,466 lines (header + 48,465 rows, per `data_recov
 ```bash
 python src/diagnose_bt_vs_v4.py --pairwise-v4 output/pairwise_v4.csv --pairwise-bt output/pairwise_bt.csv 2>&1 | tee output/_diag_stdout.txt
 ```
-Expected stdout: standalone metrics, residual r, disagreement breakdown, optimal-weight section, VERDICT line. Two `saved` lines at end (curve + JSON). Process exit code 0 if PASS, 1 if FAIL — both are acceptable (we ACT on the verdict in Task 5, we don't fail the task on FAIL).
+Expected stdout: standalone metrics, residual r, disagreement breakdown, optimal-weight section, VERDICT line. Two `saved` lines at end (curve + JSON). Process exit code 0 if PASS, 1 if FAIL -- both are acceptable (we ACT on the verdict in Task 5, we don't fail the task on FAIL).
 
-- [ ] **Step 3: Sanity gate — `n_games == 1449`**
+- [ ] **Step 3: Sanity gate -- `n_games == 1449`**
 
 ```bash
 python -c "import json; d = json.load(open('output/diag_bt_vs_v4.json')); print('n_games', d['diagnostic']['n_games']); assert d['diagnostic']['n_games'] == 1449"
 ```
-Expected: `n_games 1449`. If different, halt — the matched-game set has drifted from PR 12; reconcile before proceeding (likely a pair-coverage issue in `pairwise_v4.csv`).
+Expected: `n_games 1449`. If different, halt -- the matched-game set has drifted from PR 12; reconcile before proceeding (likely a pair-coverage issue in `pairwise_v4.csv`).
 
-- [ ] **Step 4: Sanity gate — `ll_v4` matches clean baseline (within 0.005 LL)**
+- [ ] **Step 4: Sanity gate -- `ll_v4` matches clean baseline (within 0.005 LL)**
 
 ```bash
 python -c "import json; d = json.load(open('output/diag_bt_vs_v4.json')); ll = d['diagnostic']['ll_v4']; print(f'll_v4 = {ll:.4f}'); assert abs(ll - 0.5588) < 0.005, f'll_v4 {ll:.4f} too far from clean baseline 0.5588'"
 ```
-Expected: `ll_v4 ≈ 0.555-0.563`. If outside that band, halt — the diagnostic is not seeing the clean v4 we think it is (could be the wrong CSV, a stale dedup, or a join bug).
+Expected: `ll_v4 ~ 0.555-0.563`. If outside that band, halt -- the diagnostic is not seeing the clean v4 we think it is (could be the wrong CSV, a stale dedup, or a join bug).
 
-- [ ] **Step 5: Sanity gate — curve CSV shape**
+- [ ] **Step 5: Sanity gate -- curve CSV shape**
 
 ```bash
 wc -l output/diag_bt_vs_v4_curve.csv && head -3 output/diag_bt_vs_v4_curve.csv && tail -1 output/diag_bt_vs_v4_curve.csv
@@ -318,7 +318,7 @@ Expected: `[feat/plain-bt-clean-rerun <hash>] data(plain-bt-clean-rerun): force-
 ```bash
 cat output/_diag_summary.txt
 ```
-Note the values (`r_residual`, `optimal_w`, `headroom`, `ll_v4`, `ll_bt`, `acc_v4`, `acc_bt`, verdict). All filled into the findings doc as actual numbers — no placeholders. After Task 5's commit, delete the scratch file: `rm output/_diag_stdout.txt output/_diag_summary.txt`.
+Note the values (`r_residual`, `optimal_w`, `headroom`, `ll_v4`, `ll_bt`, `acc_v4`, `acc_bt`, verdict). All filled into the findings doc as actual numbers -- no placeholders. After Task 5's commit, delete the scratch file: `rm output/_diag_stdout.txt output/_diag_summary.txt`.
 
 - [ ] **Step 2: Write the findings doc**
 
@@ -334,7 +334,7 @@ Create `docs/notes/2026-05-05-plain-bt-clean-rerun.md` with the structure below.
 **Plan:** `docs/superpowers/plans/2026-05-05-plain-bt-clean-rerun.md`
 **Recovery context:** TODO.md "CONTAMINATION DISCOVERED 2026-05-04" -> step 5,
 sub-priority "Plain BT standalone re-eval" (named highest signal/noise of the
-marginal-rejections list in `docs/notes/2026-05-04-v9c-clean-rerun.md` § Follow-ups).
+marginal-rejections list in `docs/notes/2026-05-04-v9c-clean-rerun.md` S Follow-ups).
 
 ## TL;DR
 
@@ -448,7 +448,7 @@ gain over `v4-alone + v8 stage-2`? PR 17 found NO-GO on the leaky
 baseline (every non-anchor cell lost; best non-anchor `w_v4=0.90` at
 -29 pts), but PR 17 was on a baseline that has since shifted -601 brkt
 pts (per PR 23). The re-test is ~3 hr compute (22-season v9-C backtest
-× 6 sweep cells). **Promote to next sub-priority** (TODO.md update below).
+x 6 sweep cells). **Promote to next sub-priority** (TODO.md update below).
 
 ### If GATE FAILED:
 
@@ -492,7 +492,7 @@ Open `TODO.md` and find the "step 5 sub-priorities" list (around lines 82-127, u
      both flipped now that BT and v4 are within ~<<x.xxx>> LL of each other
      standalone. Findings: `docs/notes/2026-05-05-plain-bt-clean-rerun.md`.
    - **Plain BT bracket-points re-test (PR 17 redo) -- NOW THE IMMEDIATE
-     NEXT PR.** ~3 hr compute (22-season v9-C backtest × 6 sweep cells).
+     NEXT PR.** ~3 hr compute (22-season v9-C backtest x 6 sweep cells).
      PR 17 found NO-GO on the leaky baseline but the baseline shifted
      -601 brkt pts in PR 23 -- the re-test is load-bearing for whether
      plain BT actually contributes to the production metric.
@@ -559,7 +559,7 @@ Expected: `[feat/plain-bt-clean-rerun <hash>]`. 3 files changed.
 - [ ] All tests pass: `python -m pytest tests/test_diagnose_bt_vs_v4.py tests/test_train_bt_stage1.py -q` returns 8 passed.
 - [ ] Three commits on the branch: spec (already on branch from brainstorm), feat (Task 2), data (Task 4), docs (Task 5).
 - [ ] `git log --oneline main..HEAD` shows: spec, feat, data, docs (4 commits).
-- [ ] `output/diag_bt_vs_v4.json` shows clean-baseline numbers (`ll_v4 ≈ 0.555-0.563`).
+- [ ] `output/diag_bt_vs_v4.json` shows clean-baseline numbers (`ll_v4 ~ 0.555-0.563`).
 - [ ] `output/diag_bt_vs_v4_curve.csv` exists with 102 lines.
 - [ ] Findings doc has zero `<<...>>` placeholders (all replaced with actual values).
 - [ ] `TODO.md` step 5 list reflects the actual verdict.

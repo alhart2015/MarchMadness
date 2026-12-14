@@ -14,7 +14,7 @@ best cell at (W_UPSET=1.0, W_MISS=0.5) = **1929** pts; delta vs clean v8 =
 **-140**. PR 9's winning cell (W_UPSET=1.25, W_MISS=0.0) = **1753** pts;
 delta = **-316**. Per-season W/L for the winning cell: **8W-10L-4T** over
 22 seasons; biggest single-season v8 wins were 2015 (-54), 2017 (-40),
-2019 (-57), 2022 (-23). **Production action: REVERT v9-C → v8.**
+2019 (-57), 2022 (-23). **Production action: REVERT v9-C -> v8.**
 `output/pairwise_probs.json` restored via `predict_2026_stage2.py`
 (commit 80f7cf7); md5 changed from v9-C's `251235aa` to clean-v8's
 `299ea3df`.

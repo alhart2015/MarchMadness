@@ -1,4 +1,4 @@
-# Model v3 Design Spec — Structural Improvements for 2027 Tournament
+# Model v3 Design Spec -- Structural Improvements for 2027 Tournament
 
 ## Problem Statement
 
@@ -16,23 +16,23 @@ late-season dynamics, and trains on only ~1,400 tournament games.
 
 ## Non-Goals
 
-- Architecture rethink (ensemble, two-stage model) — see TODO.md for future work
-- Seed-based matchup history features — too blunt, model should learn from real features
-- Mid-tournament adjustment — bracket is locked pre-tournament
+- Architecture rethink (ensemble, two-stage model) -- see TODO.md for future work
+- Seed-based matchup history features -- too blunt, model should learn from real features
+- Mid-tournament adjustment -- bracket is locked pre-tournament
 
 ## Changes
 
 ### 1. New Features (+10, total ~62)
 
 **Opponent-adjusted late-season metrics (4 features):**
-- `late_adj_oe` — offensive efficiency, last 30 days, against top-100 opponents
-- `late_adj_de` — defensive efficiency, same filter
-- `late_adj_em` — efficiency margin (oe - de)
-- `late_sos` — average opponent strength in the late-season window
+- `late_adj_oe` -- offensive efficiency, last 30 days, against top-100 opponents
+- `late_adj_de` -- defensive efficiency, same filter
+- `late_adj_em` -- efficiency margin (oe - de)
+- `late_sos` -- average opponent strength in the late-season window
 
 "Top-100" defined as: end-of-season KenPom `KADJ EM RANK` <= 100 from `KenPom
 Barttorvik.csv`. For seasons/teams missing KenPom data, fall back to Massey
-composite rank. Using end-of-season ranking retroactively is fine — the top 100
+composite rank. Using end-of-season ranking retroactively is fine -- the top 100
 is stable enough late-season that contemporary vs final ranking is negligible.
 
 Note: The 30-day window for `late_adj_*` is deliberately shorter than the 45-day
@@ -40,7 +40,7 @@ window for trajectory features (below). Trajectory needs more data points for a
 stable slope; late-season quality is about the most recent stretch.
 
 These features use raw efficiency (points per 100 possessions against the
-filtered opponents), not iterative opponent adjustment — the small sample size
+filtered opponents), not iterative opponent adjustment -- the small sample size
 (3-8 games per team in the window) makes iterative convergence unstable. This
 is distinct from the existing `rolling_oe`/`rolling_de` features which cover
 *all* opponents in the window, not just quality opponents.
@@ -51,26 +51,26 @@ looked strong but whose late-season performance against quality opponents
 told a different story.
 
 **Late-season trajectory (2 features):**
-- `efficiency_trend` — linear slope of per-game adjusted efficiency margin
+- `efficiency_trend` -- linear slope of per-game adjusted efficiency margin
   over the final 45 days
-- `margin_trend` — slope of actual scoring margin over same window
+- `margin_trend` -- slope of actual scoring margin over same window
 
 Captures "peaking vs fading" independent of absolute level.
 
 **Conference tournament performance (2-3 features):**
-- `conf_tourney_wins` — number of conference tournament wins (0-4)
-- `conf_tourney_champ` — binary flag
-- `conf_tourney_margin` — average scoring margin in conference tournament games
+- `conf_tourney_wins` -- number of conference tournament wins (0-4)
+- `conf_tourney_champ` -- binary flag
+- `conf_tourney_margin` -- average scoring margin in conference tournament games
   (requires joining `MConferenceTourneyGames.csv` with
   `MRegularSeasonCompactResults.csv` on Season/DayNum/TeamIDs to get scores;
   if conf tourney games are not in the results file, drop this feature and
   keep the other two)
 
-These are exploratory — we add them and let XGBoost's feature importance
+These are exploratory -- we add them and let XGBoost's feature importance
 and CV performance determine if they're signal or noise.
 
 **Vegas line trend (1 feature):**
-- `vegas_late_spread_delta` — average Vegas spread in last 30 days minus
+- `vegas_late_spread_delta` -- average Vegas spread in last 30 days minus
   season average spread. Negative = market sees the team getting stronger.
 
 Note: The v2 Vegas pipeline does not parse game dates (it uses index order for
@@ -93,7 +93,7 @@ closest proxy for tournament games. The 0.25 weight ensures they inform the
 model without drowning out actual tournament signal.
 
 XGBoost supports `sample_weight` natively. Note: `train_model` in
-`src/models/train.py` currently does not accept `sample_weight` — the function
+`src/models/train.py` currently does not accept `sample_weight` -- the function
 signature and `CalibratedClassifierCV.fit()` call need modification to pass
 weights through.
 
@@ -102,7 +102,7 @@ restricted to tournament-game rows only. Supplemental games inform the XGBoost
 base model but should not influence the probability calibration step, since
 calibration should reflect tournament dynamics specifically.
 
-LOSO CV continues to evaluate on tournament games only — supplemental games
+LOSO CV continues to evaluate on tournament games only -- supplemental games
 are training data only.
 
 Acceptance criterion: If supplemental training data degrades LOSO tournament

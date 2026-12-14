@@ -10,20 +10,22 @@ Bracket scoring (per round of advancement, 1/2/4/8/16/32 weighting):
 
 Inputs:
   output/pairwise_v1.csv, pairwise_v2.csv, pairwise_v3.csv  (from LOSO patches)
-  data/raw/march-machine-learning-2026/MNCAATourneySlots.csv
-  data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv
-  data/raw/march-machine-learning-2026/MNCAATourneyCompactResults.csv
+  <data.mania_dir>/MNCAATourneySlots.csv
+  <data.mania_dir>/MNCAATourneySeeds.csv
+  <data.mania_dir>/MNCAATourneyCompactResults.csv
 """
 from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
 
-DATA = Path("data/raw/march-machine-learning-2026")
+from src.config import data_path, round_scoring
+
+DATA = data_path("mania_dir")
 ROUND_BY_PREFIX = {"R1": "R64", "R2": "R32", "R3": "S16",
                    "R4": "E8", "R5": "F4", "R6": "Champ"}
-ROUND_PTS = {"R64": 1, "R32": 2, "S16": 4, "E8": 8, "F4": 16, "Champ": 32}
 ROUND_ORDER = ["R64", "R32", "S16", "E8", "F4", "Champ"]
+ROUND_PTS = dict(zip(ROUND_ORDER, round_scoring()))  # config bracket.scoring
 
 
 def load_pairwise(path):

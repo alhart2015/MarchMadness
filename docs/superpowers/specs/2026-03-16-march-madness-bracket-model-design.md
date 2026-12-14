@@ -1,4 +1,4 @@
-# March Madness Bracket Prediction Model — Design Spec
+# March Madness Bracket Prediction Model -- Design Spec
 
 ## Overview
 
@@ -16,8 +16,8 @@ A reusable Python system that ranks NCAA men's basketball teams by building cust
 Four-stage pipeline, each stage producing artifacts consumed by the next:
 
 ```
-[1. Data Ingestion] → [2. Feature Engineering] → [3. Model Training] → [4. Bracket Generation]
-     ↓                       ↓                         ↓                       ↓
+[1. Data Ingestion] -> [2. Feature Engineering] -> [3. Model Training] -> [4. Bracket Generation]
+     v                       v                         v                       v
   Raw CSVs &            Team-season             Trained models &          Filled bracket(s)
   API responses         feature matrix          win probability            + analysis
                                                  function
@@ -27,20 +27,20 @@ Four-stage pipeline, each stage producing artifacts consumed by the next:
 
 ```
 MarchMadness/
-├── data/
-│   ├── raw/              # Kaggle CSVs, API downloads (gitignored)
-│   ├── processed/        # Cleaned/merged dataframes (gitignored)
-│   └── cache/            # cbbd API response cache
-├── src/
-│   ├── ingest/           # Data download & loading
-│   ├── features/         # Feature engineering & custom ratings
-│   ├── models/           # Model training & evaluation
-│   └── bracket/          # Simulation & bracket output
-├── notebooks/            # Exploratory analysis & visualization
-├── models/               # Saved trained models (gitignored)
-├── output/               # Generated brackets & reports
-├── tests/
-└── config.yaml           # Seasons, hyperparams, data source toggles
+|-- data/
+|   |-- raw/              # Kaggle CSVs, API downloads (gitignored)
+|   |-- processed/        # Cleaned/merged dataframes (gitignored)
+|   `-- cache/            # cbbd API response cache
+|-- src/
+|   |-- ingest/           # Data download & loading
+|   |-- features/         # Feature engineering & custom ratings
+|   |-- models/           # Model training & evaluation
+|   `-- bracket/          # Simulation & bracket output
+|-- notebooks/            # Exploratory analysis & visualization
+|-- models/               # Saved trained models (gitignored)
+|-- output/               # Generated brackets & reports
+|-- tests/
+`-- config.yaml           # Seasons, hyperparams, data source toggles
 ```
 
 Each stage is independently runnable via CLI (`python -m src.ingest`, `python -m src.features`, etc.). Intermediate results are cached to disk as parquet files. `config.yaml` controls seasons, features, hyperparameters, and simulation settings.
@@ -75,7 +75,7 @@ Direct download from masseyratings.com/cb/compare.htm. Provides current-day comp
 All sources joined on Kaggle's `TeamID` as the canonical key. A team name mapping utility resolves names across sources:
 
 - **Algorithm:** `rapidfuzz` (token_sort_ratio) with a configurable confidence threshold (default 85). Matches above threshold are auto-accepted; matches between 70-85 are flagged for manual review; below 70 are left unmatched.
-- **Manual overrides:** A hand-curated `data/team_name_overrides.csv` (checked into git) handles known problem cases (e.g., "UConn" → "Connecticut", "St. Mary's" → "Saint Mary's (CA)"). Overrides take precedence over fuzzy matching.
+- **Manual overrides:** A hand-curated `data/team_name_overrides.csv` (checked into git) handles known problem cases (e.g., "UConn" -> "Connecticut", "St. Mary's" -> "Saint Mary's (CA)"). Overrides take precedence over fuzzy matching.
 - **Validation:** After mapping, a validation step checks for unmapped teams and duplicate mappings. The pipeline halts with a clear error if any tournament team is unmapped.
 - **The resolved mapping is persisted as `data/processed/team_id_mapping.csv`** and reused across runs. Re-matching only runs when new source data is detected.
 
@@ -94,10 +94,10 @@ For each team-season, compute:
 
 **Possessions estimated from box scores:**
 ```
-possessions ≈ FGA - OR + TO + 0.475 * FTA
+possessions ~ FGA - OR + TO + 0.475 * FTA
 ```
 
-**Recency weighting:** Exponential decay applied to game-level data before regression. Half-life default of 30 days (configurable in `config.yaml`). Applied as sample weights in the ridge regression — more recent games contribute more to the efficiency estimates.
+**Recency weighting:** Exponential decay applied to game-level data before regression. Half-life default of 30 days (configurable in `config.yaml`). Applied as sample weights in the ridge regression -- more recent games contribute more to the efficiency estimates.
 
 **Convergence:** Fixed iteration count of 15 (configurable), which empirically matches KenPom's approach. Ratings typically stabilize within 10 iterations; 15 provides margin. A convergence diagnostic (max rating change across all teams) is logged each iteration for verification.
 
@@ -122,7 +122,7 @@ For model training, each row is a **matchup pair**: features are the difference 
 
 ### Training Data
 
-Every NCAA tournament game from 2003-2025 (~1,400 games with detailed box scores). Features computed from regular season data only — no leakage from tournament games.
+Every NCAA tournament game from 2003-2025 (~1,400 games with detailed box scores). Features computed from regular season data only -- no leakage from tournament games.
 
 ### Model: XGBoost Binary Classifier
 
@@ -151,7 +151,7 @@ Bayesian optimization via Optuna over learning rate, max depth, subsample, colsa
 
 ### Monte Carlo Simulation
 
-- Takes the actual tournament bracket as a structured CSV (`data/raw/bracket_YYYY.csv`) with columns: `Region, Seed, TeamID, TeamName`. The bracket structure (which seeds play which) is hardcoded per the standard NCAA format (1v16, 8v9, etc.). First Four play-in games are pre-resolved before the main bracket — the winner is slotted into the appropriate seed position.
+- Takes the actual tournament bracket as a structured CSV (`data/raw/bracket_YYYY.csv`) with columns: `Region, Seed, TeamID, TeamName`. The bracket structure (which seeds play which) is hardcoded per the standard NCAA format (1v16, 8v9, etc.). First Four play-in games are pre-resolved before the main bracket -- the winner is slotted into the appropriate seed position.
 - Computes P(Team A beats Team B) for each possible matchup using the trained model
 - Simulates the entire tournament 10,000+ times, sampling each game outcome from win probabilities
 - Tracks advancement frequency per team per round
@@ -164,7 +164,7 @@ Three modes:
 
 2. **Expected value bracket:** Pick the team that maximizes expected points under standard ESPN scoring (1-2-4-8-16-32) per bracket slot. Accounts for the upside of correctly picking upsets in later rounds.
 
-3. **Pool-optimized bracket (stretch goal):** Maximize P(winning the pool) using public pick percentages from ESPN/Yahoo as a proxy for opponent behavior. Uses a greedy slot-by-slot algorithm: for each bracket slot, pick the team that maximizes `P(team reaches slot) * points_for_slot * (1 - public_pick_pct)^(pool_size - 1)`. This is an approximation — full bracket-space optimization is intractable. Marked as stretch goal; chalk and EV brackets are the core deliverables.
+3. **Pool-optimized bracket (stretch goal):** Maximize P(winning the pool) using public pick percentages from ESPN/Yahoo as a proxy for opponent behavior. Uses a greedy slot-by-slot algorithm: for each bracket slot, pick the team that maximizes `P(team reaches slot) * points_for_slot * (1 - public_pick_pct)^(pool_size - 1)`. This is an approximation -- full bracket-space optimization is intractable. Marked as stretch goal; chalk and EV brackets are the core deliverables.
 
 ### Output
 

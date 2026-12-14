@@ -150,7 +150,7 @@ For a team with 1 prior appearance with residual +5 (e.g., a 7-seed
 champion like UConn 2014, where champion `rounds_won = 6` and the
 7-seed baseline is approximately 1.0): returns
 `(5 + 0) / (1 + 3) = 1.25`. For a team with 10 appearances summing
-to +6 in residuals: returns `(6 + 0) / (10 + 3) ≈ 0.46`.
+to +6 in residuals: returns `(6 + 0) / (10 + 3) ~ 0.46`.
 
 Note on `rounds_won` convention: a champion has `rounds_won = 6` (six
 games won), an E8 loser has `rounds_won = 3`, an R64 loser has
@@ -203,10 +203,10 @@ where the +5 is the 2014 7-seed championship (`rounds_won = 6` minus
 ~1.0 baseline for 7-seeds) and the small negatives are 2021/2022 R64
 exits as a 7- and 5-seed.
 
-- **Continuity (mean):** sum=+2.8, n=4, k=3 → `(2.8 + 0) / 7 ≈ +0.40`.
+- **Continuity (mean):** sum=+2.8, n=4, k=3 -> `(2.8 + 0) / 7 ~ +0.40`.
 - **Momentum (EWMA, HL=2):** weights = (0.063, 0.125, 0.71, 1.0),
-  weighted mean ≈ -0.98 (the recent two -1.0 / -1.5 dominate the
-  far-back +5), shrunk with n=4, k=3 → `(4 × -0.98 + 0) / 7 ≈ -0.56`.
+  weighted mean ~ -0.98 (the recent two -1.0 / -1.5 dominate the
+  far-back +5), shrunk with n=4, k=3 -> `(4 x -0.98 + 0) / 7 ~ -0.56`.
 
 The two features disagree by ~1 unit on this team-season. Continuity
 reads weakly positive (the 2014 championship pulls the long average
@@ -251,20 +251,20 @@ is contained to one PR with no LOSO compute wasted.
 ## Data flow
 
 ```
-MNCAATourneyCompactResults.csv ─┐
-MNCAATourneySeeds.csv ──────────┼─→ compute_team_history_features()
-tournament_field (per-season)  ─┘         │
-                                          ↓
+MNCAATourneyCompactResults.csv -+
+MNCAATourneySeeds.csv ----------+--> compute_team_history_features()
+tournament_field (per-season)  -+         |
+                                          v
                           DataFrame[(Season, TeamID), 2 cols]
-                                          │
-                          ┌───────────────┴───────────────┐
-                          ↓ (Phase 1)                     ↓ (Phase 2)
+                                          |
+                          +---------------+---------------+
+                          v (Phase 1)                     v (Phase 2)
             diagnose_team_seed_residual.py    enhanced_model_v3 feature build
-                          │                              │
+                          |                              |
             sanity-check artifacts (JSON+log)   joined into v4's per-team frame
-                                                          │
+                                                          |
                                                   full 22-season LOSO
-                                                          │
+                                                          |
                                                 pre-registered verdict bands
 ```
 
@@ -356,7 +356,7 @@ Also reported (informative, not gating):
    with 0 historical observations.
 4. `shrunk_mean(empty, k=3)` returns 0.
 5. `shrunk_mean([6.0], k=3)` returns 1.5.
-6. `shrunk_mean([1.0]*100, k=3)` returns ~0.97 (n=∞ → raw_mean).
+6. `shrunk_mean([1.0]*100, k=3)` returns ~0.97 (n=inf -> raw_mean).
 7. `shrunk_ewma(empty, hl=2, k=3)` returns 0.
 8. `shrunk_ewma([(1, 2.0)], hl=2, k=3)` weights single observation
    correctly.

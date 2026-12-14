@@ -179,7 +179,7 @@ gap is ~0.06 LL even before HBT itself shifts on the clean baseline.
    `filter_vegas_to_pre_tournament`).
 4. **Junction wipe risk during cleanup.** Per
    `feedback_windows_junction_delete.md` memory and
-   `docs/data_recovery.md` § Prevention. Use `git worktree remove` for
+   `docs/data_recovery.md` S Prevention. Use `git worktree remove` for
    cleanup; do not use PowerShell `(Get-Item).Delete()` or recursive
    PowerShell removes on the worktree dir.
 

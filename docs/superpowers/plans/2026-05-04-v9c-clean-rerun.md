@@ -46,7 +46,7 @@ The worktree was created without the gitignored `data/raw/march-machine-learning
 ls "C:/Users/alden/MarchMadness/data/raw/march-machine-learning-2026/" | head -3
 ```
 
-Expected output: filenames including `MNCAATourneySeeds.csv`, `MNCAATourneySlots.csv`, `MNCAATourneyCompactResults.csv`. If the main-repo path is empty or missing, halt and investigate — the recovery state of `data/` is broken.
+Expected output: filenames including `MNCAATourneySeeds.csv`, `MNCAATourneySlots.csv`, `MNCAATourneyCompactResults.csv`. If the main-repo path is empty or missing, halt and investigate -- the recovery state of `data/` is broken.
 
 - [ ] **Step 2: Verify the junction destination does NOT exist in worktree**
 
@@ -70,7 +70,7 @@ Expected output: `Junction created for ... <<===>> ...`
 cd "C:/Users/alden/MarchMadness/.claude/worktrees/feat-v9c-clean-rerun" && wc -l "data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv"
 ```
 
-Expected output: a non-zero line count (e.g. `7000+ data/raw/...`). If 0 or "No such file", the junction is broken — `cmd //c rmdir` it and retry Step 3.
+Expected output: a non-zero line count (e.g. `7000+ data/raw/...`). If 0 or "No such file", the junction is broken -- `cmd //c rmdir` it and retry Step 3.
 
 - [ ] **Step 5: Verify git status is unchanged by the junction**
 
@@ -78,9 +78,9 @@ Expected output: a non-zero line count (e.g. `7000+ data/raw/...`). If 0 or "No 
 git -C "C:/Users/alden/MarchMadness/.claude/worktrees/feat-v9c-clean-rerun" status --short
 ```
 
-Expected output: empty (the junction target is in `data/raw/` which is gitignored). If new files appear, the junction is somehow not respected by gitignore — inspect before proceeding.
+Expected output: empty (the junction target is in `data/raw/` which is gitignored). If new files appear, the junction is somehow not respected by gitignore -- inspect before proceeding.
 
-No commit for Phase 0 — junction is local environment setup, not branch state.
+No commit for Phase 0 -- junction is local environment setup, not branch state.
 
 ---
 
@@ -330,7 +330,7 @@ Expected: 48,466 lines (header + 48,465 data); last commit on this file should b
 python -u src/train_stage2.py 2>&1 | tee output/v8_clean_rerun.log
 ```
 
-Expected: completes in 2-3 min; final stdout shows "Saved output/pairwise_v8.csv" or equivalent. If the script fails with a missing-data error, the Phase 0 junction is missing — re-do Phase 0 Task 0.1.
+Expected: completes in 2-3 min; final stdout shows "Saved output/pairwise_v8.csv" or equivalent. If the script fails with a missing-data error, the Phase 0 junction is missing -- re-do Phase 0 Task 0.1.
 
 - [ ] **Step 3: Verify the new pairwise_v8.csv is shaped right**
 
@@ -517,7 +517,7 @@ diff output/pairwise_probs.json output/pairwise_probs_v8_2026.json && echo "file
 diff output/pairwise_probs.json output/pairwise_probs_pre_revert.json && echo "ERROR: revert was no-op"
 ```
 
-Expected: first diff prints "files match" (canonical was overwritten with v8 contents); second diff prints non-empty output (the revert actually changed the canonical artifact). If second diff prints "ERROR: revert was no-op", the v9-C and v8 outputs were identical — investigate, do not commit.
+Expected: first diff prints "files match" (canonical was overwritten with v8 contents); second diff prints non-empty output (the revert actually changed the canonical artifact). If second diff prints "ERROR: revert was no-op", the v9-C and v8 outputs were identical -- investigate, do not commit.
 
 - [ ] **Step 4: Commit the revert**
 
@@ -565,7 +565,7 @@ If the winning cell's weights differ from PR 10's `(W_U=1.25, W_M=0.0)`, then `p
 python -u src/predict_2026_v9c.py 2>&1 | tee output/predict_2026_v9c_stay_run.log
 ```
 
-Note: `predict_2026_v9c.py` hardcodes `PROD_W_UPSET=1.25, PROD_W_MISS=0.0` — if the new winner is a different cell, also edit those constants in `src/predict_2026_v9c.py` before running. Commit the constant change in this step's commit.
+Note: `predict_2026_v9c.py` hardcodes `PROD_W_UPSET=1.25, PROD_W_MISS=0.0` -- if the new winner is a different cell, also edit those constants in `src/predict_2026_v9c.py` before running. Commit the constant change in this step's commit.
 
 - [ ] **Step 3: Commit the stay**
 
@@ -593,7 +593,7 @@ EOF
 
 **Files:** Create `docs/notes/2026-05-04-v9c-clean-rerun.md`.
 
-The note has 9 sections per the spec. Use the data captured in Phases 2–5:
+The note has 9 sections per the spec. Use the data captured in Phases 2-5:
 - v8 baseline number from `output/v9c_clean_sweep_run.log` (line `v8 baseline: NNNN.N pts`).
 - 15-cell sweep table from `output/v9c_sweep_results.csv`.
 - Per-season breakdown from `output/v9c_clean_per_season.csv`.

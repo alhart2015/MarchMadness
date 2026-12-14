@@ -7,6 +7,7 @@ a subset of picks in round N, and each matchup slot has exactly one winner.
 import pandas as pd
 
 from src.bracket.simulator import FIRST_ROUND_MATCHUPS
+from src.config import round_scoring
 
 
 def _pick_slot_winner(
@@ -41,7 +42,7 @@ def _fill_region(
 ) -> dict[int, list[int]]:
     """Fill bracket picks for a single region (4 rounds)."""
     if scoring is None:
-        scoring = [1, 2, 4, 8]
+        scoring = round_scoring()[:4]
 
     seed_to_team = dict(zip(region_teams["Seed"], region_teams["TeamID"]))
     picks = {}
@@ -76,7 +77,7 @@ def chalk_bracket(
     """Chalk bracket: pick the higher-probability team in each slot.
 
     Returns {round_number: [team_ids advancing that round]}.
-    Respects bracket structure — all picks are consistent across rounds.
+    Respects bracket structure -- all picks are consistent across rounds.
     """
     regions = sorted(bracket["Region"].unique())
     all_picks = {r: [] for r in range(1, 7)}
@@ -118,7 +119,7 @@ def expected_value_bracket(
     Returns {round_number: [team_ids advancing that round]}.
     """
     if scoring is None:
-        scoring = [1, 2, 4, 8, 16, 32]
+        scoring = round_scoring()
 
     regions = sorted(bracket["Region"].unique())
     all_picks = {r: [] for r in range(1, 7)}

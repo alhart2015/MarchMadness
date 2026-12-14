@@ -1,4 +1,4 @@
-# Team-Program Tournament History Features — FAIL (2026-05-09)
+# Team-Program Tournament History Features -- FAIL (2026-05-09)
 
 **Spec:** `docs/superpowers/specs/2026-05-09-team-seed-residual-design.md`
 **Plan:** `docs/superpowers/plans/2026-05-09-team-seed-residual.md`
@@ -13,7 +13,7 @@ Added two team-program tournament-history features to v4:
 
 Both features are TeamID-keyed (filling the gap where v4 has only coach-keyed history via `coach_career_*`). Phase 1 diagnostic confirmed the features compute correctly: 9-champion residuals match qualitative predictions (UConn 2024 cont/mom both +0.9, Virginia 2019 both negative, UConn 2023 cont/mom split as designed). Top-10 by either feature is dominated by obvious historical-powerhouse seasons (Kentucky 2015-2022, UConn 2014-2024, Butler 2013-2015, Loyola-Chicago 2022, George Mason 2008).
 
-**Verdict: FAIL.** Production-metric (22-season bracket points via v8 stage-2 trained on the new v4 frame): **1985 vs canonical 2069 → delta -84 brkt pts.** W/L/T 10/12/0. Largest single-season swings: -50 (2007), -47 (2019), -31 (2015), +31 (2005), +29 (2025). 2024 (the user's Kaggle year) **-19 brkt pts**. Fragility check fails by definition (verdict is negative).
+**Verdict: FAIL.** Production-metric (22-season bracket points via v8 stage-2 trained on the new v4 frame): **1985 vs canonical 2069 -> delta -84 brkt pts.** W/L/T 10/12/0. Largest single-season swings: -50 (2007), -47 (2019), -31 (2015), +31 (2005), +29 (2025). 2024 (the user's Kaggle year) **-19 brkt pts**. Fragility check fails by definition (verdict is negative).
 
 Stage-1 LL also nudged in the wrong direction: wt_mean LL **0.5620 vs canonical 0.5588** (delta +0.0032), wt_mean acc 0.708 vs 0.707 (essentially flat). The features did not lift either the production metric or the secondary log-loss metric.
 
@@ -29,7 +29,7 @@ Stage-1 LL also nudged in the wrong direction: wt_mean LL **0.5620 vs canonical 
 | W / L / T | 10 / 12 / 0 |
 | max single-season win | +31 (2005) |
 | max single-season loss | **-50 (2007)** |
-| fragility check (agg − max_pos) | -115 (fails by definition; verdict is negative) |
+| fragility check (agg - max_pos) | -115 (fails by definition; verdict is negative) |
 
 ### Per-season bracket-points delta
 
@@ -68,7 +68,7 @@ Five wins of +20 or better (2005, 2008, 2012, 2013, 2025) but offset by three lo
 | wt_mean LL | 0.5588 | 0.5620 | **+0.0032** |
 | wt_mean acc | 0.707 | 0.708 | +0.001 |
 
-Stage-1 LL is essentially unchanged (drift +0.003 is consistent with XGB-nondeterminism noise). The features carry a small amount of signal at stage-1 — but not enough to lift LL, and the stage-2 retrain on the new distribution shifts probability mass in ways that hurt bracket-pick scoring.
+Stage-1 LL is essentially unchanged (drift +0.003 is consistent with XGB-nondeterminism noise). The features carry a small amount of signal at stage-1 -- but not enough to lift LL, and the stage-2 retrain on the new distribution shifts probability mass in ways that hurt bracket-pick scoring.
 
 ## Anchor invariance check (Task 9)
 
@@ -81,14 +81,14 @@ Verified that the wire-in does not introduce signal when the new features are dr
 
 Drift is tiny (XGB nondeterminism between runs), well within the spec's < 1e-3 max-abs-diff threshold for anchor invariance. **The wire-in is non-invasive when the features are zero-dropped.** Confirmed the negative production-metric verdict reflects the features themselves, not a wire-in defect.
 
-## Phase 1 diagnostic — face-validity check
+## Phase 1 diagnostic -- face-validity check
 
 The 5-artifact diagnostic at `output/team_seed_residual_diagnostic.{json,log}` showed the feature computes correctly:
 
-- **Per-seed baseline** plausible: 1-seeds 3.15 expected wins, monotonic decrease 1→16 with the expected 7/8 inversion (7-seeds 0.97 vs 8-seeds 0.74 because 7-seeds typically face 10-seeds in R32 while 8-seeds face 1-seeds).
+- **Per-seed baseline** plausible: 1-seeds 3.15 expected wins, monotonic decrease 1->16 with the expected 7/8 inversion (7-seeds 0.97 vs 8-seeds 0.74 because 7-seeds typically face 10-seeds in R32 while 8-seeds face 1-seeds).
 - **9-champion residuals** match qualitative predictions:
   - UConn 2024: cont +0.96, mom +0.91 (both strongly positive)
-  - UConn 2023: cont +0.48, mom -0.43 (designed split — long-history positive from 2014 title, recent form negative from 2021/2022 R64 exits)
+  - UConn 2023: cont +0.48, mom -0.43 (designed split -- long-history positive from 2014 title, recent form negative from 2021/2022 R64 exits)
   - Virginia 2019: cont -0.76, mom -0.99 (emergence-team penalty exactly as predicted)
   - Baylor 2021: cont -0.08, mom -0.08 (mild emergence penalty)
   - UNC 2017, Villanova 2018: positive cont/mom (continuity stories with recent titles)
@@ -100,21 +100,21 @@ The feature is computing what we designed. The verdict says the signal isn't use
 
 ## Generalized lessons
 
-1. **Same-data-peer pattern extends to TeamID-keyed history.** Six previous candidate-feature add experiments (BT-as-feature, feature-view ensemble, HBT, Colley, Massey-MOV, Massey-decay-14d) all failed to lift v4 once added on top of the existing 67-feature stack. This makes seven. The team-program signal is qualitatively distinct from coach-keyed history, but XGB on the joint stack does not convert that distinctness into headroom — the 449-tree XGB on ~8000 training samples appears to be near-saturated.
+1. **Same-data-peer pattern extends to TeamID-keyed history.** Six previous candidate-feature add experiments (BT-as-feature, feature-view ensemble, HBT, Colley, Massey-MOV, Massey-decay-14d) all failed to lift v4 once added on top of the existing 67-feature stack. This makes seven. The team-program signal is qualitatively distinct from coach-keyed history, but XGB on the joint stack does not convert that distinctness into headroom -- the 449-tree XGB on ~8000 training samples appears to be near-saturated.
 
-2. **Stage-1 LL ≈ flat → stage-2 production drop is plausible**, even directionally. v4's existing features already produce a reasonable per-game probability distribution, and the new features perturb that distribution slightly. v8 stage-2 trained on the perturbed distribution then makes different chalk-pick decisions, and across 22 seasons those flips lose net 84 points. The +20-or-better wins (2005, 2008, 2012, 2013, 2025) and -30-or-worse losses (2007, 2015, 2019) are substantial — the feature is making real differences, just not in the right direction net.
+2. **Stage-1 LL ~ flat -> stage-2 production drop is plausible**, even directionally. v4's existing features already produce a reasonable per-game probability distribution, and the new features perturb that distribution slightly. v8 stage-2 trained on the perturbed distribution then makes different chalk-pick decisions, and across 22 seasons those flips lose net 84 points. The +20-or-better wins (2005, 2008, 2012, 2013, 2025) and -30-or-worse losses (2007, 2015, 2019) are substantial -- the feature is making real differences, just not in the right direction net.
 
-3. **Qualitative signal correctness ≠ production usefulness.** The 9-champion diagnostic showed the feature correctly identifies UConn 2023 as a continuity-positive / momentum-negative case, exactly the design intent. The feature DID light up on the cases that motivated the engineering. But XGB doesn't extract bracket-points value from that signal on top of the existing stack.
+3. **Qualitative signal correctness != production usefulness.** The 9-champion diagnostic showed the feature correctly identifies UConn 2023 as a continuity-positive / momentum-negative case, exactly the design intent. The feature DID light up on the cases that motivated the engineering. But XGB doesn't extract bracket-points value from that signal on top of the existing stack.
 
 4. **2024 (Kaggle year) loss of -19 brkt pts is consistent with the broader retire-Kaggle-framing thesis.** The user's Kaggle finish was driven by LL miscalibration on chalk picks, not by structural feature gaps. Adding "find UConn-as-actually-elite" features doesn't fix the LL calibration shape; it just shifts probability mass in ways that don't improve chalk-walk scoring.
 
 ## Next steps
 
 Per the TODO Active queue ordering:
-- **Item #1 was Roster-level returning-experience** — that lane stays open. Roster data is a different signal class (player-level, not team-aggregate), and the same-data-peer pattern doesn't directly apply because it's external information v4 doesn't currently have. Data sourcing cost remains the gating concern.
-- **Item #2 was pool-aware bracket construction** — orthogonal to model improvement. Stays open.
-- **Items #3 (MLP) and #4 (Full Bayesian BT)** — more same-data peers; the seven-failure pattern is now strong evidence against. Recommend deprioritizing both.
-- **Item #5 (pre-tournament Vegas futures)** — external data, but the user's earlier intuition that "futures are mostly consensus" is reinforced by this experiment's negative result; market-derived features face the same risk as program-history features.
+- **Item #1 was Roster-level returning-experience** -- that lane stays open. Roster data is a different signal class (player-level, not team-aggregate), and the same-data-peer pattern doesn't directly apply because it's external information v4 doesn't currently have. Data sourcing cost remains the gating concern.
+- **Item #2 was pool-aware bracket construction** -- orthogonal to model improvement. Stays open.
+- **Items #3 (MLP) and #4 (Full Bayesian BT)** -- more same-data peers; the seven-failure pattern is now strong evidence against. Recommend deprioritizing both.
+- **Item #5 (pre-tournament Vegas futures)** -- external data, but the user's earlier intuition that "futures are mostly consensus" is reinforced by this experiment's negative result; market-derived features face the same risk as program-history features.
 
 The strongest remaining hypothesis is that **v4 is near-saturated on tabular team-aggregate features** and further improvements require either (a) external player-level data (roster), (b) bracket-construction strategy (orthogonal axis), or (c) a model class that's structurally different from XGB on tabular features (genuine non-tabular methods).
 
@@ -150,10 +150,10 @@ The strongest remaining hypothesis is that **v4 is near-saturated on tabular tea
 
 ## Procedural / engineering notes
 
-- **`MM_PAIRWISE_OUT` is unstable in `enhanced_model_v3.py` on Windows** for runs longer than ~6 seasons. The python process was silently killed (exit code 1, no Python traceback) mid-LOSO loop on three separate attempts (failed at season 2004, 2008, 2023). Likely cause: Windows OS-level kill from accumulated memory across XGB training iterations + per-season pairwise feature DataFrame builds. Custom driver `src/loso_with_pairwise_for_team_history.py` was written to work around this: same primitives but with explicit `gc.collect()` between seasons. Even so, the custom driver crashed at season 2024 — completed 20 seasons (2003-2023) before being killed. Seasons 2024 and 2025 were run as separate one-off Python invocations with the same primitives. Exact 2024/2025 invocation (for reproducibility):
+- **`MM_PAIRWISE_OUT` is unstable in `enhanced_model_v3.py` on Windows** for runs longer than ~6 seasons. The python process was silently killed (exit code 1, no Python traceback) mid-LOSO loop on three separate attempts (failed at season 2004, 2008, 2023). Likely cause: Windows OS-level kill from accumulated memory across XGB training iterations + per-season pairwise feature DataFrame builds. Custom driver `src/loso_with_pairwise_for_team_history.py` was written to work around this: same primitives but with explicit `gc.collect()` between seasons. Even so, the custom driver crashed at season 2024 -- completed 20 seasons (2003-2023) before being killed. Seasons 2024 and 2025 were run as separate one-off Python invocations with the same primitives. Exact 2024/2025 invocation (for reproducibility):
   ```bash
   cd <worktree> && python -c "<inline script in tasks.bash log>"
   ```
-  The inline script (a) calls `prepare_loso_inputs()`, (b) for `holdout in [2024, 2025]`, calls `build_weighted_matchup_data` + `build_matchup_data_from_kaggle` + `train_model` (random_seed=42, xgb_params from `output/v4_tuned_params.json`, supplemental_weight=0.25), (c) generates pairwise features over all team pairs in the season's field via `build_matchup_features` + `expand_feature_cols`, (d) appends to `output/pairwise_v4_with_team_history.csv`. Running these as separate processes was a pragmatic workaround; structurally identical to what the custom driver would have done if it had completed. No deviation from the LOSO loop's training procedure — just different process boundaries.
+  The inline script (a) calls `prepare_loso_inputs()`, (b) for `holdout in [2024, 2025]`, calls `build_weighted_matchup_data` + `build_matchup_data_from_kaggle` + `train_model` (random_seed=42, xgb_params from `output/v4_tuned_params.json`, supplemental_weight=0.25), (c) generates pairwise features over all team pairs in the season's field via `build_matchup_features` + `expand_feature_cols`, (d) appends to `output/pairwise_v4_with_team_history.csv`. Running these as separate processes was a pragmatic workaround; structurally identical to what the custom driver would have done if it had completed. No deviation from the LOSO loop's training procedure -- just different process boundaries.
 - **`MM_TUNED_PARAMS_V3` requires the JSON dict, not the literal "1".** The plan v1 had `MM_TUNED_PARAMS_V3=1`; the correct invocation is `MM_TUNED_PARAMS_V3="$(cat output/v4_tuned_params.json)"`. Plan corrected inline.
 - **`score_pairwise_path` returns key `"total_pts"`, not `"total"`.** Plan v1 verdict script used the wrong key; corrected inline.

@@ -7,7 +7,7 @@
 **Plan:** `docs/superpowers/plans/2026-05-05-plain-bt-clean-rerun.md`
 **Recovery context:** TODO.md "CONTAMINATION DISCOVERED 2026-05-04" -> step 5,
 sub-priority "Plain BT standalone re-eval" (named highest signal/noise of the
-marginal-rejections list in `docs/notes/2026-05-04-v9c-clean-rerun.md` § Follow-ups).
+marginal-rejections list in `docs/notes/2026-05-04-v9c-clean-rerun.md` S Follow-ups).
 
 ## TL;DR
 
@@ -33,7 +33,7 @@ ensemble peer; the marginal-rejections list shrinks by one.
   - `output/pairwise_bt.csv` (PR 12 force-add, md5 `3da859453...`).
     **Reproducibility check passed:** a fresh `train_bt_stage1.py` rerun
     (~10s) produced byte-identical output to the tracked file. BT is
-    unchanged across the leaky→clean transition by construction (it
+    unchanged across the leaky->clean transition by construction (it
     trains on regular-season binary outcomes only) and the byte-compare
     confirms no environment drift either.
 - Diagnostic: `python src/diagnose_bt_vs_v4.py --pairwise-v4 output/pairwise_v4.csv
@@ -66,8 +66,8 @@ risk; that risk hit.
 | weighted-mean log loss | 0.5579   | 0.5650 | -0.0071         |
 | weighted-mean accuracy | 0.7019   | 0.6984 | +0.0035         |
 
-v4 is now ~tied with BT in standalone strength (delta within ±0.01 LL
-and ±0.5pp accuracy). PR 12's strength gap of -0.128 LL collapsed into
+v4 is now ~tied with BT in standalone strength (delta within +/-0.01 LL
+and +/-0.5pp accuracy). PR 12's strength gap of -0.128 LL collapsed into
 noise.
 
 ## Disagreement breakdown
@@ -136,11 +136,11 @@ filtered to pre-tournament games (PR 19 + PR 21).
 designed to filter ensemble candidates against three independent
 failure modes:
 
-1. **Residual correlation > 0.60** → errors too similar; averaging
+1. **Residual correlation > 0.60** -> errors too similar; averaging
    doesn't reduce variance.
-2. **Optimal blend weight outside [0.30, 0.85]** → optimum is degenerate
+2. **Optimal blend weight outside [0.30, 0.85]** -> optimum is degenerate
    (effectively pure v4 or pure BT); averaging is a no-op.
-3. **Headroom ≤ 0.005 LL** → optimal blend doesn't meaningfully beat
+3. **Headroom <= 0.005 LL** -> optimal blend doesn't meaningfully beat
    v4 alone.
 
 PR 12 hit (2) and (3) because BT was much weaker standalone. This PR
@@ -182,7 +182,7 @@ own clauses 2 and 3 confirm it). PR 12's leaky-baseline headroom was
 +0.0000; this PR's is +0.0058. We could pursue this on the production
 metric anyway -- but the LL-gate clause-1 failure is exactly the
 falsifier we asked for. Pushing past it would be selective reasoning,
-and the spec's decision matrix (FAIL → drop BT) is clean: take the
+and the spec's decision matrix (FAIL -> drop BT) is clean: take the
 NO-GO and move on.
 
 **What this means for the bracket-points re-test (PR 17 redo).** The
@@ -199,7 +199,7 @@ Bracket-points re-test SKIPPED. Two reasons:
    is at 48.7% accuracy.
 2. PR 23 already showed that the bracket-points objective on the
    clean baseline penalizes ANY stage-2 manipulation that amplifies a
-   weak signal (every v9-C cell lost ≥-140 brkt pts vs clean v8). A
+   weak signal (every v9-C cell lost >=-140 brkt pts vs clean v8). A
    v4+BT blend that "moves" v4's predictions slightly is structurally
    similar to v9-C's role of moving v4's predictions slightly --
    both sit in the same "tweak v4's per-game probabilities" surface
@@ -215,7 +215,7 @@ bracket-points re-test (PR 17 redo) skipped per spec decision matrix.
 
 Marginal-rejections list shrinks by one. Next sub-priority becomes
 **Feature-view ensemble PEER_A/B re-eval** (~20 min compute), per the
-priority order in `docs/notes/2026-05-04-v9c-clean-rerun.md` § Follow-ups
+priority order in `docs/notes/2026-05-04-v9c-clean-rerun.md` S Follow-ups
 item 2. The PEER_A/B re-eval is structurally similar to this re-eval
 (rerun PR 14's clause-1 gate against clean v4) and is now the highest
 signal/noise candidate left.

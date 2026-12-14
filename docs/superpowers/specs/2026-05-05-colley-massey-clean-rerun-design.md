@@ -195,7 +195,7 @@ which is exactly why they're being closed last.
    re-run. Expect both `mean_ll_without` values to be within 1e-6.
 4. **Junction wipe risk during cleanup.** Per
    `feedback_windows_junction_delete.md` memory and
-   `docs/data_recovery.md` § Prevention. Use `git worktree remove` for
+   `docs/data_recovery.md` S Prevention. Use `git worktree remove` for
    cleanup; do not use PowerShell `(Get-Item).Delete()` or recursive
    PowerShell removes on the worktree dir.
 

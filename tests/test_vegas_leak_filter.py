@@ -7,10 +7,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from src.config import data_path
 from src.ingest.raw import filter_vegas_to_pre_tournament
 
-_MANIA = Path("data/raw/march-machine-learning-2026")
-_VEGAS = Path("data/raw/vegas_lines")
+_MANIA = data_path("mania_dir")
+_VEGAS = data_path("vegas_dir")
 _HAVE_REAL_DATA = (_MANIA / "MTeams.csv").exists() and _VEGAS.exists()
 
 
@@ -112,7 +113,7 @@ def test_smoke_real_data_2024_uconn():
     not +18.13 (full season)."""
     from src.features.vegas import compute_vegas_features, resolve_vegas_names
     from src.ingest.raw import load_vegas_lines
-    DATA = Path("data/raw/march-machine-learning-2026")
+    DATA = _MANIA
     teams = pd.read_csv(DATA / "MTeams.csv")
     spellings = pd.read_csv(DATA / "MTeamSpellings.csv", encoding="latin-1")
     vegas_df = load_vegas_lines()

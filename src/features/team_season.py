@@ -12,6 +12,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from src.config import first_season
 from src.features.efficiency import compute_adjusted_efficiency
 from src.features.four_factors import compute_four_factors, estimate_possessions
 from src.ingest.raw import MASSEY_SYSTEMS
@@ -59,7 +60,7 @@ def compute_base_features(data: dict, kp_to_kaggle: dict[int, int],
     # Determine seasons range (use regular season data as reference)
     seasons = sorted(reg["Season"].unique())
     # Only process seasons where we have detailed results (2003+)
-    seasons = [s for s in seasons if s >= 2003]
+    seasons = [s for s in seasons if s >= first_season()]
 
 
     all_rows = []

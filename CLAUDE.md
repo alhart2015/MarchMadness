@@ -90,7 +90,8 @@ and nothing can regenerate them (#45 replaces it).
   in the same PR.
 - Data: `tar -xzf data/training_data.tar.gz -C data/raw/` (Kaggle Mania
   bundle, supplemental Kaggle CSVs, Vegas lines through Season 2026).
-  `data/cache/` is regenerable; fix the producer, never hand-edit it.
+  `config.yaml` says where each input lives and which season is predicted;
+  a season rollover is a data drop plus a config edit (steps in its header).
 
 ## Modeling rules
 
@@ -109,14 +110,15 @@ and nothing can regenerate them (#45 replaces it).
   KenPom, Barttorvik) are resolved to `TeamID` at the ingest boundary --
   `src/ingest/team_mapping.py` with `data/team_name_overrides.csv` is the
   intended single resolver. `Season` is the integer year the season ends.
-- **Config through `load_config()`** (`src/config.py`); don't hardcode
-  paths, seasons, or scoring weights in new code.
+- **Config through `src/config.py`** (`data_path`, `first_season`,
+  `predict_season`, `round_scoring`); never hardcode data paths, seasons,
+  or scoring weights. Model hyperparameters belong in code, not config.
 - **Experiments compare against a same-env baseline** and must beat the
   noise floor across seeds, not on one seed or one stage-1 frame.
 
 ## Tests
 
-- `pytest` is the gate (~50 s). `pytest -m slow` adds full-dataset
+- `pytest` is the gate (~10 s). `pytest -m slow` adds full-dataset
   end-to-end tests; run it for ingest or feature changes.
 - **Tests assert that code works, not what generated data contains.**
   Never read `output/` artifacts or hardcode a model or bracket score in
@@ -147,5 +149,5 @@ and nothing can regenerate them (#45 replaces it).
 ## ASCII only
 
 Windows consoles use cp1252 and crash on non-ASCII `print()` output. All
-files in this repo must be ASCII (use `--`, `->`, straight quotes).
-Check: `python -c "open('FILE').read().encode('ascii')"`.
+tracked text files outside `output/` and `data/` must be ASCII (use `--`,
+`->`, straight quotes); `tests/test_ascii.py` enforces it.

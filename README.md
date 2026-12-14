@@ -39,7 +39,7 @@ History of retracted numbers (details in `docs/history.md` and
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-lock.txt -e .
 tar -xzf data/training_data.tar.gz -C data/raw/
-.venv/Scripts/python -m pytest          # ~50 s; add -m slow for full-data tests
+.venv/Scripts/python -m pytest          # ~10 s; add -m slow for full-data tests
 ```
 
 ## Pipeline

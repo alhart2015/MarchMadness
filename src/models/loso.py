@@ -22,10 +22,10 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import log_loss, roc_auc_score
 
+from src.config import first_season
 from src.features.stage1 import SUPPLEMENTAL_WEIGHT, FeatureSet
 from src.models.matchup import build_matchup_data, build_matchup_features, build_weighted_matchup_data, expand_feature_cols
 
-FIRST_LOSO_SEASON = 2003
 
 
 @dataclass
@@ -155,14 +155,15 @@ def default_n_jobs(n_holdouts: int, threads_per_job: int = 2) -> int:
 def run_loso(fs: FeatureSet, model, holdouts=None,
              supplemental_weight: float = SUPPLEMENTAL_WEIGHT,
              verbose: bool = True, n_jobs: int = 1) -> LosoResult:
-    """LOSO over every tournament season >= 2003 (or just `holdouts`).
+    """LOSO over every tournament season from config first_season on (or
+    just `holdouts`).
 
     n_jobs > 1 runs holdouts in parallel processes (holdouts are
     independent); the model controls its own threads (Stage1XGB.n_threads),
     so results do not depend on n_jobs. Params a model tunes
     (model.tuned_params_) are collected back into `model`.
     """
-    seasons = [s for s in sorted(fs.tourney["Season"].unique()) if s >= FIRST_LOSO_SEASON]
+    seasons = [s for s in sorted(fs.tourney["Season"].unique()) if s >= first_season()]
     if holdouts is not None:
         seasons = [s for s in seasons if s in set(holdouts)]
 

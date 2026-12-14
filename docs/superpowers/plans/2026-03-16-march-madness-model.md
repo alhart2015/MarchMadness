@@ -1,10 +1,10 @@
-# March Madness Bracket Prediction Model — Implementation Plan
+# March Madness Bracket Prediction Model -- Implementation Plan
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a reusable Python system that produces NCAA tournament bracket predictions via custom efficiency ratings, external ranking ensembles, and Monte Carlo simulation.
 
-**Architecture:** Four-stage pipeline (Ingest → Features → Model → Bracket). Each stage runs independently via CLI, caches intermediate results as parquet, and is configured via `config.yaml`.
+**Architecture:** Four-stage pipeline (Ingest -> Features -> Model -> Bracket). Each stage runs independently via CLI, caches intermediate results as parquet, and is configured via `config.yaml`.
 
 **Tech Stack:** Python 3.11+, pandas, numpy, scikit-learn, xgboost, optuna, rapidfuzz, cbbd, pyyaml, pytest
 
@@ -14,68 +14,68 @@
 
 ```
 MarchMadness/
-├── pyproject.toml
-├── .gitignore
-├── config.yaml
-├── data/
-│   ├── raw/                        # gitignored
-│   ├── processed/                  # gitignored
-│   ├── cache/                      # gitignored
-│   └── team_name_overrides.csv     # checked in
-├── src/
-│   ├── __init__.py
-│   ├── config.py                   # Load/validate config.yaml
-│   ├── ingest/
-│   │   ├── __init__.py
-│   │   ├── __main__.py             # CLI: python -m src.ingest
-│   │   ├── kaggle_loader.py        # Load Kaggle CSVs
-│   │   ├── cbbd_loader.py          # CollegeBasketballData API
-│   │   ├── massey_loader.py        # Massey composite CSV
-│   │   ├── team_mapping.py         # Fuzzy name matching + overrides
-│   │   └── validation.py           # Post-ingestion checks
-│   ├── features/
-│   │   ├── __init__.py
-│   │   ├── __main__.py             # CLI: python -m src.features
-│   │   ├── efficiency.py           # Iterative adjusted efficiency ratings
-│   │   ├── four_factors.py         # Compute four factors from box scores
-│   │   └── feature_matrix.py       # Assemble full feature matrix + validation
-│   ├── models/
-│   │   ├── __init__.py
-│   │   ├── __main__.py             # CLI: python -m src.models
-│   │   ├── matchup.py              # Build symmetric matchup training data
-│   │   ├── train.py                # XGBoost training + Platt calibration
-│   │   ├── evaluate.py             # Leave-one-season-out CV + metrics
-│   │   └── baselines.py            # Seed-only + logistic regression baselines
-│   └── bracket/
-│       ├── __init__.py
-│       ├── __main__.py             # CLI: python -m src.bracket
-│       ├── simulator.py            # Monte Carlo tournament simulation
-│       ├── strategies.py           # Chalk + EV bracket selection
-│       └── output.py               # Console, CSV, summary report
-├── tests/
-│   ├── conftest.py                 # Shared fixtures (sample data)
-│   ├── test_config.py
-│   ├── test_ingest/
-│   │   ├── test_kaggle_loader.py
-│   │   ├── test_cbbd_loader.py
-│   │   ├── test_massey_loader.py
-│   │   ├── test_team_mapping.py
-│   │   └── test_validation.py
-│   ├── test_features/
-│   │   ├── test_efficiency.py
-│   │   ├── test_four_factors.py
-│   │   └── test_feature_matrix.py
-│   ├── test_models/
-│   │   ├── test_matchup.py
-│   │   ├── test_train.py
-│   │   └── test_evaluate.py
-│   └── test_bracket/
-│       ├── test_simulator.py
-│       ├── test_strategies.py
-│       └── test_output.py
-├── models/                         # gitignored
-├── output/                         # gitignored
-└── notebooks/
+|-- pyproject.toml
+|-- .gitignore
+|-- config.yaml
+|-- data/
+|   |-- raw/                        # gitignored
+|   |-- processed/                  # gitignored
+|   |-- cache/                      # gitignored
+|   `-- team_name_overrides.csv     # checked in
+|-- src/
+|   |-- __init__.py
+|   |-- config.py                   # Load/validate config.yaml
+|   |-- ingest/
+|   |   |-- __init__.py
+|   |   |-- __main__.py             # CLI: python -m src.ingest
+|   |   |-- kaggle_loader.py        # Load Kaggle CSVs
+|   |   |-- cbbd_loader.py          # CollegeBasketballData API
+|   |   |-- massey_loader.py        # Massey composite CSV
+|   |   |-- team_mapping.py         # Fuzzy name matching + overrides
+|   |   `-- validation.py           # Post-ingestion checks
+|   |-- features/
+|   |   |-- __init__.py
+|   |   |-- __main__.py             # CLI: python -m src.features
+|   |   |-- efficiency.py           # Iterative adjusted efficiency ratings
+|   |   |-- four_factors.py         # Compute four factors from box scores
+|   |   `-- feature_matrix.py       # Assemble full feature matrix + validation
+|   |-- models/
+|   |   |-- __init__.py
+|   |   |-- __main__.py             # CLI: python -m src.models
+|   |   |-- matchup.py              # Build symmetric matchup training data
+|   |   |-- train.py                # XGBoost training + Platt calibration
+|   |   |-- evaluate.py             # Leave-one-season-out CV + metrics
+|   |   `-- baselines.py            # Seed-only + logistic regression baselines
+|   `-- bracket/
+|       |-- __init__.py
+|       |-- __main__.py             # CLI: python -m src.bracket
+|       |-- simulator.py            # Monte Carlo tournament simulation
+|       |-- strategies.py           # Chalk + EV bracket selection
+|       `-- output.py               # Console, CSV, summary report
+|-- tests/
+|   |-- conftest.py                 # Shared fixtures (sample data)
+|   |-- test_config.py
+|   |-- test_ingest/
+|   |   |-- test_kaggle_loader.py
+|   |   |-- test_cbbd_loader.py
+|   |   |-- test_massey_loader.py
+|   |   |-- test_team_mapping.py
+|   |   `-- test_validation.py
+|   |-- test_features/
+|   |   |-- test_efficiency.py
+|   |   |-- test_four_factors.py
+|   |   `-- test_feature_matrix.py
+|   |-- test_models/
+|   |   |-- test_matchup.py
+|   |   |-- test_train.py
+|   |   `-- test_evaluate.py
+|   `-- test_bracket/
+|       |-- test_simulator.py
+|       |-- test_strategies.py
+|       `-- test_output.py
+|-- models/                         # gitignored
+|-- output/                         # gitignored
+`-- notebooks/
 ```
 
 ---
@@ -887,7 +887,7 @@ def test_cache_validity(tmp_path):
     cache_file = tmp_path / "test_cache.json"
     cache_file.write_text("[]")
     assert _is_cache_valid(cache_file, ttl_hours=24)
-    # File from far in the past would be invalid — tested via mocking
+    # File from far in the past would be invalid -- tested via mocking
 
 
 def test_load_cbbd_data_returns_dataframe(tmp_path, mock_cbbd_response):
@@ -2276,7 +2276,7 @@ def test_compute_log_loss_random():
     y_true = pd.Series([1, 0, 1, 0])
     y_prob = np.array([0.5, 0.5, 0.5, 0.5])
     loss = compute_log_loss(y_true, y_prob)
-    assert abs(loss - 0.693) < 0.01  # ln(2) ≈ 0.693
+    assert abs(loss - 0.693) < 0.01  # ln(2) ~ 0.693
 
 
 def test_compute_brier_score_perfect():
@@ -2862,7 +2862,7 @@ def simulate_tournament(
             # Round 5 = reached Final Four (won region)
             advancement[champ][5] = advancement[champ].get(5, 0) + 1
 
-        # Semifinals (round 5 winners → round 6 = won semifinal)
+        # Semifinals (round 5 winners -> round 6 = won semifinal)
         semi1 = _simulate_game(regional_champs[0], regional_champs[1], feature_matrix, predict_fn, feature_cols, rng)
         semi2 = _simulate_game(regional_champs[2], regional_champs[3], feature_matrix, predict_fn, feature_cols, rng)
 
@@ -3074,7 +3074,7 @@ def chalk_bracket(
     """Chalk bracket: pick the higher-probability team in each slot.
 
     Returns {round_number: [team_ids advancing that round]}.
-    Respects bracket structure — all picks are consistent across rounds.
+    Respects bracket structure -- all picks are consistent across rounds.
     """
     regions = sorted(bracket["Region"].unique())
     all_picks = {r: [] for r in range(1, 7)}
@@ -3489,7 +3489,7 @@ def test_full_pipeline_synthetic():
     assert len(X) > 0
     model = train_model(X, y, random_seed=42)
 
-    # Simulate bracket for 2023 — need 4 regions, 64 teams
+    # Simulate bracket for 2023 -- need 4 regions, 64 teams
     # Reuse the 16 teams across 4 regions (same features, different bracket slots)
     regions = ["East", "West", "South", "Midwest"]
     bracket_rows = []
