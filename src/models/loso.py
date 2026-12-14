@@ -138,34 +138,29 @@ def _run_holdout(fs: FeatureSet, model, holdout, supplemental_weight):
 _WORKER_FS = None
 
 
-def _init_worker(fs: FeatureSet, threads: int) -> None:
+def _init_worker(fs: FeatureSet) -> None:
     global _WORKER_FS
     _WORKER_FS = fs
-    import xgboost
-    xgboost.set_config(nthread=threads)
 
 
 def _run_holdout_in_worker(model, holdout, supplemental_weight):
     return _run_holdout(_WORKER_FS, model, holdout, supplemental_weight)
 
 
-def default_n_jobs(n_holdouts: int) -> int:
-    """One process per holdout, two cores each, capped by the machine."""
-    return max(1, min(n_holdouts, (os.cpu_count() or 2) // 2))
+def default_n_jobs(n_holdouts: int, threads_per_job: int = 2) -> int:
+    """One process per holdout, threads_per_job cores each, capped by the machine."""
+    return max(1, min(n_holdouts, (os.cpu_count() or 2) // threads_per_job))
 
 
 def run_loso(fs: FeatureSet, model, holdouts=None,
              supplemental_weight: float = SUPPLEMENTAL_WEIGHT,
-             verbose: bool = True, n_jobs: int = 1,
-             threads_per_job: int = 2) -> LosoResult:
+             verbose: bool = True, n_jobs: int = 1) -> LosoResult:
     """LOSO over every tournament season >= 2003 (or just `holdouts`).
 
     n_jobs > 1 runs holdouts in parallel processes (holdouts are
-    independent). XGBoost uses threads_per_job threads per holdout in both
-    modes: its results depend on thread count (summation order), and Optuna
-    amplifies that into different hyperparameters, so pinning it makes the
-    output independent of n_jobs and of the machine's core count. Params a
-    model tunes (model.tuned_params_) are collected back into `model`.
+    independent); the model controls its own threads (Stage1XGB.n_threads),
+    so results do not depend on n_jobs. Params a model tunes
+    (model.tuned_params_) are collected back into `model`.
     """
     seasons = [s for s in sorted(fs.tourney["Season"].unique()) if s >= FIRST_LOSO_SEASON]
     if holdouts is not None:
@@ -174,7 +169,7 @@ def run_loso(fs: FeatureSet, model, holdouts=None,
     if n_jobs > 1:
         with ProcessPoolExecutor(max_workers=min(n_jobs, len(seasons)),
                                  initializer=_init_worker,
-                                 initargs=(fs, threads_per_job)) as pool:
+                                 initargs=(fs,)) as pool:
             futures = [pool.submit(_run_holdout_in_worker, model, h, supplemental_weight)
                        for h in seasons]
             outputs = []
@@ -185,15 +180,13 @@ def run_loso(fs: FeatureSet, model, holdouts=None,
                     print(f"[loso] {h}: log loss {m['log_loss']:.4f}, acc {m['accuracy']:.3f}",
                           flush=True)
     else:
-        import xgboost
         outputs = []
-        with xgboost.config_context(nthread=threads_per_job):
-            for h in seasons:
-                outputs.append(_run_holdout(fs, model, h, supplemental_weight))
-                if verbose and outputs[-1] is not None:
-                    m = outputs[-1][1]
-                    print(f"[loso] {h}: log loss {m['log_loss']:.4f}, acc {m['accuracy']:.3f}",
-                          flush=True)
+        for h in seasons:
+            outputs.append(_run_holdout(fs, model, h, supplemental_weight))
+            if verbose and outputs[-1] is not None:
+                m = outputs[-1][1]
+                print(f"[loso] {h}: log loss {m['log_loss']:.4f}, acc {m['accuracy']:.3f}",
+                      flush=True)
 
     frames, metrics = [], []
     for h, out in zip(seasons, outputs):

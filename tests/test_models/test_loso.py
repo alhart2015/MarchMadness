@@ -98,7 +98,28 @@ def test_stage1xgb_uses_each_holdouts_own_params(monkeypatch):
                         lambda X, y, seeds, xgb_params, **kw: seen.append(xgb_params) or SpyModel())
     params = {s: {"max_depth": s - 2000} for s in SEASONS}
     run_loso(_feature_set(), Stage1XGB(params_by_season=params), verbose=False)
-    assert seen == [params[s] for s in SEASONS]
+    assert seen == [{**params[s], "n_jobs": 2} for s in SEASONS]
+
+
+def test_stage1xgb_pins_threads_for_tuning_and_fitting(monkeypatch):
+    import src.models.stage1 as stage1
+
+    tune_jobs, fit_params = [], []
+    monkeypatch.setattr(stage1, "tune_hyperparameters",
+                        lambda *a, n_jobs, **kw: tune_jobs.append(n_jobs) or {"max_depth": 3})
+    monkeypatch.setattr(stage1, "train_seed_ensemble",
+                        lambda X, y, seeds, xgb_params, **kw: fit_params.append(xgb_params) or SpyModel())
+    run_loso(_feature_set(), Stage1XGB(tune_trials=2, n_threads=3), holdouts=[2004], verbose=False)
+    assert tune_jobs == [3]
+    assert fit_params == [{"max_depth": 3, "n_jobs": 3}]
+
+
+def test_run_loso_leaves_xgboost_global_config_alone():
+    import xgboost
+
+    before = xgboost.get_config()
+    run_loso(_feature_set(), SpyModel(), verbose=False)
+    assert xgboost.get_config() == before
 
 
 def test_without_drops_features_and_rejects_unknown():
