@@ -229,7 +229,7 @@ def main():
 
     pw = by_version_season
     if not pw:
-        print("No pairwise probs found. Run the model scripts with MM_PAIRWISE_OUT first.")
+        print("No pairwise probs found. Run python -m src.build_stage1_pairwise first.")
         return
 
     common_seasons = sorted(set.intersection(*(set(d.keys()) for d in pw.values())))

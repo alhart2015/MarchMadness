@@ -1,0 +1,144 @@
+"""Leave-one-season-out evaluation for any stage-1 model.
+
+For each held-out tournament season S:
+  1. training rows: tournament games from every other season (weight 1.0)
+     plus late-season regular-season games between top-80 teams (0.25),
+     from every season except S;
+  2. NaNs in train and test are filled with the training medians;
+  3. model.fit(X, y, sample_weight, groups=Season, holdout=S);
+  4. predict S's tournament games (metrics) and every pair in S's field
+     (the pairwise frame the bracket scorer and pool optimizer read).
+
+Nothing fit for S sees S. The model interface is documented in
+src/models/stage1.py.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import log_loss, roc_auc_score
+
+from src.features.stage1 import SUPPLEMENTAL_WEIGHT, FeatureSet
+from src.models.matchup import build_matchup_data, build_matchup_features, build_weighted_matchup_data, expand_feature_cols
+
+FIRST_LOSO_SEASON = 2003
+
+
+@dataclass
+class SeasonFit:
+    holdout: int
+    model: object
+    medians: pd.Series
+    X_test: pd.DataFrame
+    y_test: pd.Series
+    n_games: int
+
+
+@dataclass
+class LosoResult:
+    pairwise: pd.DataFrame      # season, team_a, team_b, p_a_wins (team_a < team_b)
+    per_season: pd.DataFrame    # season, log_loss, brier_score, accuracy, auc, n_games
+
+    @property
+    def pooled_log_loss(self) -> float:
+        ps = self.per_season
+        return float((ps.log_loss * ps.n_games).sum() / ps.n_games.sum())
+
+    @property
+    def pooled_accuracy(self) -> float:
+        ps = self.per_season
+        return float((ps.accuracy * ps.n_games).sum() / ps.n_games.sum())
+
+
+def train_one_season(fs: FeatureSet, model, holdout: int,
+                     supplemental_weight: float = SUPPLEMENTAL_WEIGHT) -> SeasonFit | None:
+    """Fit `model` on every season but `holdout`; None if either side is empty."""
+    train_tourney = fs.tourney[fs.tourney["Season"] != holdout]
+    test_tourney = fs.tourney[fs.tourney["Season"] == holdout]
+    if len(test_tourney) == 0:
+        return None
+
+    train_top_ids = set()
+    for s in train_tourney["Season"].unique():
+        train_top_ids |= fs.top_n_by_season.get(int(s), set())
+    X_train, y_train, w_train, s_train = build_weighted_matchup_data(
+        fs.feature_matrix, train_tourney,
+        fs.regular_results[fs.regular_results["Season"] != holdout],
+        fs.feature_cols, top_n_team_ids=train_top_ids,
+        supplemental_weight=supplemental_weight, return_seasons=True,
+    )
+    X_test, y_test = build_matchup_data(fs.feature_matrix, test_tourney, fs.feature_cols)
+    if len(X_train) == 0 or len(X_test) == 0:
+        return None
+
+    medians = X_train.median()
+    X_train = X_train.fillna(medians)
+    fitted = model.fit(X_train, y_train, sample_weight=w_train, groups=s_train, holdout=holdout)
+    return SeasonFit(holdout, fitted, medians, X_test.fillna(medians), y_test, len(test_tourney))
+
+
+def predict_field(fs: FeatureSet, fitted, medians: pd.Series, season: int,
+                  team_ids) -> pd.DataFrame:
+    """p(team_a beats team_b) for every pair (team_a < team_b) of `team_ids`
+    that has a feature row in `season`."""
+    fm = fs.feature_matrix[fs.feature_matrix["Season"] == season].set_index("TeamID")
+    teams = [t for t in sorted(team_ids) if t in fm.index]
+    rows, ids = [], []
+    for i in range(len(teams)):
+        for j in range(i + 1, len(teams)):
+            a, b = teams[i], teams[j]
+            rows.append(build_matchup_features(fm.loc[a, fs.feature_cols].values.astype(float),
+                                               fm.loc[b, fs.feature_cols].values.astype(float)))
+            ids.append((a, b))
+    if not rows:
+        return pd.DataFrame(columns=["season", "team_a", "team_b", "p_a_wins"])
+    X = pd.DataFrame(rows, columns=expand_feature_cols(fs.feature_cols)).fillna(medians)
+    return pd.DataFrame({
+        "season": season,
+        "team_a": [a for a, _ in ids],
+        "team_b": [b for _, b in ids],
+        "p_a_wins": fitted.predict_proba(X)[:, 1],
+    })
+
+
+def _season_metrics(fit: SeasonFit) -> dict:
+    y_prob = fit.model.predict_proba(fit.X_test)[:, 1]
+    y = fit.y_test
+    try:
+        auc = float(roc_auc_score(y, y_prob))
+    except ValueError:
+        auc = 0.5
+    return {
+        "season": fit.holdout,
+        "log_loss": float(log_loss(y, y_prob)),
+        "brier_score": float(np.mean((y_prob - y.values) ** 2)),
+        "accuracy": float((y_prob.round() == y).mean()),
+        "auc": auc,
+        "n_games": fit.n_games,
+    }
+
+
+def run_loso(fs: FeatureSet, model, holdouts=None,
+             supplemental_weight: float = SUPPLEMENTAL_WEIGHT,
+             verbose: bool = True) -> LosoResult:
+    """LOSO over every tournament season >= 2003 (or just `holdouts`)."""
+    seasons = [s for s in sorted(fs.tourney["Season"].unique()) if s >= FIRST_LOSO_SEASON]
+    if holdouts is not None:
+        seasons = [s for s in seasons if s in set(holdouts)]
+
+    frames, metrics = [], []
+    for holdout in seasons:
+        fit = train_one_season(fs, model, holdout, supplemental_weight)
+        if fit is None:
+            continue
+        games = fs.tourney[fs.tourney["Season"] == holdout]
+        field = set(games["WTeamID"]) | set(games["LTeamID"])
+        frames.append(predict_field(fs, fit.model, fit.medians, holdout, field))
+        metrics.append(_season_metrics(fit))
+        if verbose:
+            m = metrics[-1]
+            print(f"[loso] {holdout}: log loss {m['log_loss']:.4f}, acc {m['accuracy']:.3f}",
+                  flush=True)
+    return LosoResult(pd.concat(frames, ignore_index=True), pd.DataFrame(metrics))

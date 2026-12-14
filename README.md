@@ -53,9 +53,11 @@ pipeline; see issue #43.
 
 ## Layout
 
-- `src/enhanced_model.py`, `src/enhanced_model_v3.py` -- data loading and features (to be moved into the library)
+- `src/ingest/` -- raw data loading, team-name resolution
+- `src/features/` -- feature computation; `stage1.py` assembles the model's feature set
+- `src/models/` -- `loso.py` (model-agnostic LOSO harness), `stage1.py` (production XGB), training/tuning
+- `src/bracket/` -- tournament simulation and bracket strategies
 - `src/build_stage1_pairwise.py` -- builds the canonical LOSO frame; `src/score_chalk_brackets.py` -- bracket-points metric
-- `src/features/`, `src/models/`, `src/bracket/`, `src/ingest/` -- library modules
-- `src/ablate_v4.py`, `src/kaggle_submission.py`, `src/pool_optimizer.py` -- tools
+- `src/ablate_stage1.py`, `src/pool_optimizer.py` -- tools
 - `docs/history.md` -- experiment log; `docs/notes/` -- findings; `docs/superpowers/` -- specs and plans
 - GitHub issues -- open work; `CLAUDE.md` -- rules for coding agents
