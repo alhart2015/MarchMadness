@@ -26,12 +26,15 @@ live in `docs/history.md` -- check it before proposing an experiment.
    2026 stage-1 it used (`pairwise_probs_v4.json`) predates the Vegas
    leak fix. Build one script: clean stage-1 for the prediction season
    -> 30-seed stage-2 -> v13 blend -> bracket + Kaggle file.
-4. **Confirm the objective.** The 2026-05-08 decision made 22-season
-   bracket points the production metric and retired Kaggle log loss as
-   evidence. Pools score chalk picks; Kaggle scores probability quality
-   (v4 is over-confident vs Vegas: LL 0.559 vs 0.545). Decide whether
-   2027 targets pools, Kaggle, or both -- they need different models
-   (see "Goal and scorecard" in CLAUDE.md).
+4. **Pool-aware bracket construction.** The goal is winning bracket
+   pools (confirmed 2026-12-14), and the chalk bracket ties the crowd.
+   Given pairwise probabilities, choose the bracket that maximizes
+   P(top-k finish) against a model of opponent picks (public pick
+   distributions, e.g. the supplemental `Public Picks.csv`), parameterized
+   by pool size and scoring. Never tried. Depends on calibrated
+   probabilities (v4 is over-confident vs Vegas: LL 0.559 vs 0.545), so
+   pair it with a calibration check; `pool_optimizer.py` and
+   `src/bracket/` are the starting points to evaluate.
 
 ## Engineering
 
@@ -57,16 +60,12 @@ Seven same-data feature additions to v4 failed (see history, "Tried and
 rejected"); v13's stage-2 blend is the only post-leak-fix lift. Remaining
 levers, in order:
 
-1. **Pool-aware bracket construction.** Given pairwise probabilities,
-   choose the bracket that maximizes P(top-k finish) against a model of
-   opponent picks, not expected points. Never tried; orthogonal to model
-   quality.
-2. **Roster-level returning experience** (returning minutes/starters).
+1. **Roster-level returning experience** (returning minutes/starters).
    Needs an external player-level source for 2003-2025.
-3. **Self-supervised team embeddings** from regular-season margins, gated
+2. **Self-supervised team embeddings** from regular-season margins, gated
    by 22-season tournament LOSO (spec:
    `docs/superpowers/specs/2026-05-09-non-tabular-model-class-scoping-design.md`).
-4. **Full Bayesian Bradley-Terry** (strength + variance per team). Weak
+3. **Full Bayesian Bradley-Terry** (strength + variance per team). Weak
    prior: plain and hierarchical BT both failed.
-5. **Pre-tournament Vegas futures** as a team-strength feature. Demoted
+4. **Pre-tournament Vegas futures** as a team-strength feature. Demoted
    by the R64 closing-line blend FAIL.

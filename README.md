@@ -1,8 +1,8 @@
 # March Madness Bracket Prediction
 
 Predicts NCAA men's tournament games as pairwise win probabilities, then
-turns them into bracket picks and Kaggle March Machine Learning Mania
-submissions.
+turns them into bracket picks for bracket pools (the primary goal) and,
+secondarily, Kaggle March Machine Learning Mania submissions.
 
 ## Model
 

@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 NCAA men's tournament prediction: pairwise win probabilities -> bracket
-picks and Kaggle March Machine Learning Mania submissions. Open work is in
+picks for **bracket pools (the primary goal)**; Kaggle March Machine
+Learning Mania submissions are secondary. Open work is in
 `TODO.md`; the full record of what has been tried (and why it failed) is
 `docs/history.md` -- read the relevant part before proposing an experiment.
 
@@ -16,11 +17,18 @@ as a leak until shown otherwise.
 
 ## Goal and scorecard
 
-Production metric since 2026-05-08: **22-season LOSO bracket points**
-(chalk walk, `bracket.scoring` weights) via
-`src.score_chalk_brackets.score_pairwise_path`. Kaggle scores probability
-quality instead (log loss / Brier -- check the year's rules); the two
-objectives can disagree. **Which one 2027 targets is open (TODO.md).**
+**Goal: win bracket pools** (confirmed 2026-12-14). Kaggle is secondary.
+
+- **Model metric: 22-season LOSO bracket points** for the chalk bracket
+  (`bracket.scoring` weights) via
+  `src.score_chalk_brackets.score_pairwise_path`. It measures how often
+  the model picks winners, and is blind to probability magnitude.
+- **Winning a pool is not maximizing expected points.** In a pool of N
+  entrants the chalk bracket ties the crowd; the submitted bracket must
+  trade some expected points for differentiation (P(top finish) against
+  a model of opponent picks). That optimization runs a Monte Carlo over
+  the pairwise probabilities, so **calibration matters again** -- log
+  loss is the secondary model metric, not an irrelevant one.
 
 Honest baselines (locked env, 2026-12-14, 22 seasons 2003-2025 excl. 2020):
 
