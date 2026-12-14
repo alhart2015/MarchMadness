@@ -92,8 +92,3 @@ def test_make_blend_toss_up_only():
     assert abs(out.iloc[1]["p_a_wins"] - 0.85) < 1e-9
     # Row 3: non-toss-up -> v4 prob 0.10
     assert abs(out.iloc[2]["p_a_wins"] - 0.10) < 1e-9
-
-
-# Locked-in v13 production score on the committed pairwise_v8_ens30.csv +
-# pairwise_v4.csv inputs. Update only if you regenerate either input.
-EXPECTED_V13_TOTAL = 2106

@@ -48,6 +48,11 @@ if str(_ROOT) not in sys.path:
 MANIA_DIR   = _ROOT / "data" / "raw" / "march-machine-learning-2026"
 KAGGLE_DIR  = _ROOT / "data" / "raw" / "kaggle"
 VEGAS_DIR   = _ROOT / "data" / "raw" / "vegas_lines"
+
+# Stage-1 XGB seeds averaged for LOSO and the final model. One seed's
+# bracket points vary by ~90 pts; see
+# docs/notes/2026-12-14-loso-tuning-calibration-leak.md.
+STAGE1_SEEDS = [42, 43, 44, 45, 46]
 BRACKET_CSV = _ROOT / "data" / "raw" / "bracket_2026.csv"
 OUTPUT_DIR  = _ROOT / "output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -545,6 +550,7 @@ def leave_one_season_out_cv_weighted(
     supplemental_weight: float = 0.25,
     allowed_holdouts: list[int] | None = None,
     tune_trials: int | None = None,
+    seeds: list[int] | None = None,
 ) -> dict:
     """Run LOSO CV using weighted matchup data (tournament + supplemental).
 
@@ -555,9 +561,13 @@ def leave_one_season_out_cv_weighted(
     If tune_trials is set, hyperparameters are tuned per holdout on the
     training seasons only (nested LOSO) and xgb_params is ignored.
     Calibration folds are grouped by season either way.
+
+    If seeds is set, each holdout fits one model per seed with the same
+    (once-tuned) params and predicts with their average; otherwise one
+    model with random_seed. Tuning always uses random_seed.
     """
     from sklearn.metrics import log_loss as sklearn_log_loss, roc_auc_score
-    from src.models.train import train_model
+    from src.models.train import train_seed_ensemble
 
     seasons = sorted(tourney_results["Season"].unique())
     seasons = [s for s in seasons if s >= 2003]
@@ -610,8 +620,8 @@ def leave_one_season_out_cv_weighted(
             )
             tuned_params_by_season[int(holdout)] = holdout_params
 
-        model = train_model(
-            X_train, y_train, random_seed=random_seed,
+        model = train_seed_ensemble(
+            X_train, y_train, seeds=seeds or [random_seed],
             xgb_params=holdout_params, sample_weight=w_train, groups=s_train,
         )
         y_prob = model.predict_proba(X_test)[:, 1]
@@ -1034,6 +1044,7 @@ def main():
         xgb_params=fixed_params, random_seed=42,
         supplemental_weight=0.25,
         tune_trials=None if fixed_params else 30,
+        seeds=STAGE1_SEEDS,
     )
     cv_path = apply_output_suffix("output/cv_per_season_v3.csv", _output_suffix)
     cv_tuned["per_season"].to_csv(cv_path, index=False)
@@ -1080,9 +1091,9 @@ def main():
     print("STEP 9 -- Training final model on all historical data (weighted)")
     print("=" * 70)
 
-    from src.models.train import train_model
-    final_model = train_model(
-        X_all, y_all, random_seed=42, xgb_params=best_params,
+    from src.models.train import train_seed_ensemble
+    final_model = train_seed_ensemble(
+        X_all, y_all, seeds=STAGE1_SEEDS, xgb_params=best_params,
         sample_weight=weights_all, groups=seasons_all,
     )
     print("  Final model trained successfully (with sample weights).")

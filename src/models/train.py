@@ -120,6 +120,32 @@ def train_model(
     return model
 
 
+class SeedEnsemble:
+    """Mean of member models' probabilities (members differ only in seed).
+
+    A single XGB seed's subsampling decides close games, so its bracket
+    picks are partly a lottery; averaging seeds removes that variance.
+    """
+
+    def __init__(self, members: list):
+        if not members:
+            raise ValueError("SeedEnsemble needs at least one member")
+        self.members = members
+        self.classes_ = np.array([0, 1])
+
+    def predict_proba(self, X) -> np.ndarray:
+        return np.mean([m.predict_proba(X) for m in self.members], axis=0)
+
+
+def train_seed_ensemble(X, y, seeds, **train_kwargs) -> SeedEnsemble:
+    """train_model once per seed with identical params; average predictions.
+
+    Tune hyperparameters once before calling this -- only the XGB fit's
+    row/column subsampling depends on the seed.
+    """
+    return SeedEnsemble([train_model(X, y, random_seed=s, **train_kwargs) for s in seeds])
+
+
 def predict_matchup(model: PlattCalibratedXGB, X: pd.DataFrame) -> float:
     """Predict P(team A wins) for a single matchup feature vector."""
     proba = model.predict_proba(X)

@@ -98,3 +98,19 @@ def test_calibrate_false_returns_identity_map():
     model = train_model(X, y, xgb_params={"n_estimators": 20}, calibrate=False)
     raw = model.base_model.predict_proba(X)[:, 1]
     np.testing.assert_allclose(model.predict_proba(X)[:, 1], raw, rtol=1e-6, atol=1e-6)
+
+
+def test_seed_ensemble_averages_member_probabilities():
+    from src.models.train import train_seed_ensemble
+
+    rng = np.random.default_rng(3)
+    X = pd.DataFrame({"f": rng.normal(size=300), "g": rng.normal(size=300)})
+    y = pd.Series((X.f + rng.normal(size=300) > 0).astype(int))
+    params = {"n_estimators": 30, "subsample": 0.7, "colsample_bytree": 0.7}
+
+    ens = train_seed_ensemble(X, y, seeds=[1, 2, 3], xgb_params=params)
+    members = [train_model(X, y, random_seed=s, xgb_params=params) for s in (1, 2, 3)]
+    expected = np.mean([m.predict_proba(X)[:, 1] for m in members], axis=0)
+    np.testing.assert_allclose(ens.predict_proba(X)[:, 1], expected, rtol=1e-6)
+    # Seeds must actually differ, or averaging is a no-op.
+    assert not np.allclose(members[0].predict_proba(X), members[1].predict_proba(X))
