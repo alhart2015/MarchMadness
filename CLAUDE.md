@@ -78,7 +78,9 @@ weights.
 
 There is no forward-prediction (prediction-year bracket) path on the
 fixed pipeline yet, and no Kaggle submission writer (#43). Other entry
-points: `ablate_stage1` (feature ablations), `pool_optimizer`.
+point: `ablate_stage1` (feature ablations). `src/pool_optimizer.py` is
+not usable: it reads 2026 bracket files written by the pre-leak-fix model,
+and nothing can regenerate them (#45 replaces it).
 
 ## Setup
 
