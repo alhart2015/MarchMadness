@@ -54,30 +54,43 @@ class LosoResult:
         return float((ps.accuracy * ps.n_games).sum() / ps.n_games.sum())
 
 
-def train_one_season(fs: FeatureSet, model, holdout: int,
-                     supplemental_weight: float = SUPPLEMENTAL_WEIGHT) -> SeasonFit | None:
-    """Fit `model` on every season but `holdout`; None if either side is empty."""
-    train_tourney = fs.tourney[fs.tourney["Season"] != holdout]
-    test_tourney = fs.tourney[fs.tourney["Season"] == holdout]
-    if len(test_tourney) == 0:
-        return None
-
+def fit_on_seasons(fs: FeatureSet, model, train_seasons, holdout,
+                   supplemental_weight: float = SUPPLEMENTAL_WEIGHT):
+    """Fit `model` on tournament games and late-season regular-season games
+    from `train_seasons` only. Returns (fitted model, training medians), or
+    None when there are no training rows."""
+    train_seasons = set(train_seasons)
+    train_tourney = fs.tourney[fs.tourney["Season"].isin(train_seasons)]
+    train_reg = fs.regular_results[fs.regular_results["Season"].isin(train_seasons)]
     train_top_ids = set()
     for s in train_tourney["Season"].unique():
         train_top_ids |= fs.top_n_by_season.get(int(s), set())
-    X_train, y_train, w_train, s_train = build_weighted_matchup_data(
-        fs.feature_matrix, train_tourney,
-        fs.regular_results[fs.regular_results["Season"] != holdout],
-        fs.feature_cols, top_n_team_ids=train_top_ids,
+    X, y, w, groups = build_weighted_matchup_data(
+        fs.feature_matrix, train_tourney, train_reg, fs.feature_cols,
+        top_n_team_ids=train_top_ids,
         supplemental_weight=supplemental_weight, return_seasons=True,
     )
-    X_test, y_test = build_matchup_data(fs.feature_matrix, test_tourney, fs.feature_cols)
-    if len(X_train) == 0 or len(X_test) == 0:
+    if len(X) == 0:
         return None
+    medians = X.median()
+    fitted = model.fit(X.fillna(medians), y, sample_weight=w, groups=groups, holdout=holdout)
+    return fitted, medians
 
-    medians = X_train.median()
-    X_train = X_train.fillna(medians)
-    fitted = model.fit(X_train, y_train, sample_weight=w_train, groups=s_train, holdout=holdout)
+
+def train_one_season(fs: FeatureSet, model, holdout: int,
+                     supplemental_weight: float = SUPPLEMENTAL_WEIGHT) -> SeasonFit | None:
+    """Fit `model` on every season but `holdout`; None if either side is empty."""
+    test_tourney = fs.tourney[fs.tourney["Season"] == holdout]
+    if len(test_tourney) == 0:
+        return None
+    X_test, y_test = build_matchup_data(fs.feature_matrix, test_tourney, fs.feature_cols)
+    if len(X_test) == 0:
+        return None
+    seasons = set(fs.tourney["Season"].unique()) | set(fs.regular_results["Season"].unique())
+    fit = fit_on_seasons(fs, model, seasons - {holdout}, holdout, supplemental_weight)
+    if fit is None:
+        return None
+    fitted, medians = fit
     return SeasonFit(holdout, fitted, medians, X_test.fillna(medians), y_test, len(test_tourney))
 
 

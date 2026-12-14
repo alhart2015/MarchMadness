@@ -76,9 +76,12 @@ weights.
 | `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~3 min (holdouts in parallel; ~25 min with `--jobs 1`) |
 | `output/v4_loso_params_by_season.json` (per-holdout tuned params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
 
-There is no forward-prediction (prediction-year bracket) path on the
-fixed pipeline yet, and no Kaggle submission writer (#43). Other entry
-point: `ablate_stage1` (feature ablations). `src/pool_optimizer.py` is
+Forecast: `python -m src.predict_season [--season S]` (default
+`seasons.predict_season`) trains on seasons strictly before S, through
+the same `fit_on_seasons` as LOSO, and writes `output/forecast_S/`
+(pairwise, chalk bracket, Monte Carlo advancement). It needs S's seeds
+(Selection Sunday). `--season 2025` is a backtest and prints its own
+metrics. Other entry point: `ablate_stage1` (feature ablations). `src/pool_optimizer.py` is
 not usable: it reads 2026 bracket files written by the pre-leak-fix model,
 and nothing can regenerate them (#45 replaces it).
 
