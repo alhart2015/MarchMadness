@@ -149,7 +149,8 @@ def parse_args():
     p.add_argument("--features", nargs="*", default=None,
                    help="Pass 2: individual feature names to ablate one at a time")
     p.add_argument("--tuned-params", required=True,
-                   help="Path to JSON with v4's Optuna best_params (passed to MM_TUNED_PARAMS_V3)")
+                   help="Path to per-holdout params JSON from src.build_stage1_pairwise "
+                        "(output/v4_loso_params_by_season.json), passed as MM_TUNED_PARAMS_V3")
     p.add_argument("--baseline-only", action="store_true",
                    help="Run only the no-drop baseline, skip ablations")
     p.add_argument("--fresh", action="store_true",
@@ -160,6 +161,8 @@ def parse_args():
 def main():
     args = parse_args()
     tuned_params_json = Path(args.tuned_params).read_text().strip()
+    from src.enhanced_model_v3 import load_params_by_season
+    load_params_by_season(tuned_params_json)  # fail fast on leaky flat params
 
     if args.fresh and RESULTS_CSV.exists():
         RESULTS_CSV.unlink()

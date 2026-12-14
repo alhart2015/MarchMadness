@@ -49,6 +49,22 @@ MANIA_DIR   = _ROOT / "data" / "raw" / "march-machine-learning-2026"
 KAGGLE_DIR  = _ROOT / "data" / "raw" / "kaggle"
 VEGAS_DIR   = _ROOT / "data" / "raw" / "vegas_lines"
 
+def load_params_by_season(text: str) -> dict[int, dict]:
+    """Parse {"by_season": {"2003": {...}, ...}} into {2003: {...}}.
+
+    Raises on a flat params dict: params shared across holdouts were tuned
+    on the seasons being scored (the tuning leak).
+    """
+    import json
+    obj = json.loads(text)
+    if not isinstance(obj, dict) or "by_season" not in obj:
+        raise ValueError(
+            "MM_TUNED_PARAMS_V3 must be {\"by_season\": {season: params}} from "
+            "src.build_stage1_pairwise; a single params dict leaks tuning "
+            "across LOSO holdouts")
+    return {int(k): v for k, v in obj["by_season"].items()}
+
+
 # Stage-1 XGB seeds averaged for LOSO and the final model. One seed's
 # bracket points vary by ~90 pts; see
 # docs/notes/2026-12-14-loso-tuning-calibration-leak.md.
@@ -551,6 +567,7 @@ def leave_one_season_out_cv_weighted(
     allowed_holdouts: list[int] | None = None,
     tune_trials: int | None = None,
     seeds: list[int] | None = None,
+    xgb_params_by_season: dict[int, dict] | None = None,
 ) -> dict:
     """Run LOSO CV using weighted matchup data (tournament + supplemental).
 
@@ -561,6 +578,10 @@ def leave_one_season_out_cv_weighted(
     If tune_trials is set, hyperparameters are tuned per holdout on the
     training seasons only (nested LOSO) and xgb_params is ignored.
     Calibration folds are grouped by season either way.
+
+    xgb_params_by_season maps holdout season -> params tuned without it
+    (as returned in "tuned_params_by_season"); it overrides xgb_params and
+    is the leak-free fast path for reruns and ablations.
 
     If seeds is set, each holdout fits one model per seed with the same
     (once-tuned) params and predicts with their average; otherwise one
@@ -612,6 +633,8 @@ def leave_one_season_out_cv_weighted(
         X_test = X_test.fillna(medians)
 
         holdout_params = xgb_params
+        if xgb_params_by_season is not None:
+            holdout_params = xgb_params_by_season[int(holdout)]
         if tune_trials:
             from src.models.tuning import tune_hyperparameters
             holdout_params = tune_hyperparameters(
@@ -1024,16 +1047,17 @@ def main():
     # -- Step 7: LOSO with nested hyperparameter tuning --------------------
     # Hyperparameters for holdout S are tuned on the other seasons only;
     # tuning once on all seasons would let every holdout pick its own
-    # params. MM_TUNED_PARAMS_V3 (JSON) fixes params instead -- for fast
-    # reruns and ablations; those params must not have been tuned on the
-    # seasons being evaluated.
+    # params. MM_TUNED_PARAMS_V3 (JSON) is the fast path for reruns and
+    # ablations: per-holdout params from a previous nested run, in
+    # load_params_by_season's format; a single shared params dict is
+    # refused because it would have been tuned on the evaluated seasons.
     import os
     import json as _json
-    fixed_params = (_json.loads(os.environ["MM_TUNED_PARAMS_V3"])
-                    if os.environ.get("MM_TUNED_PARAMS_V3") else None)
+    params_by_season = (load_params_by_season(os.environ["MM_TUNED_PARAMS_V3"])
+                        if os.environ.get("MM_TUNED_PARAMS_V3") else None)
     print("\n" + "=" * 70)
-    if fixed_params:
-        print(f"STEP 7 -- LOSO CV (fixed params from MM_TUNED_PARAMS_V3: {fixed_params})")
+    if params_by_season:
+        print("STEP 7 -- LOSO CV (per-holdout params from MM_TUNED_PARAMS_V3)")
     else:
         print("STEP 7 -- LOSO CV with nested Optuna tuning (30 trials per holdout)")
     print("=" * 70)
@@ -1041,10 +1065,11 @@ def main():
     cv_tuned = leave_one_season_out_cv_weighted(
         fm_filled, tourney_filtered, data["reg_season"], feature_cols,
         top_n_team_ids_by_season=top_80_by_season,
-        xgb_params=fixed_params, random_seed=42,
+        random_seed=42,
         supplemental_weight=0.25,
-        tune_trials=None if fixed_params else 30,
+        tune_trials=None if params_by_season else 30,
         seeds=STAGE1_SEEDS,
+        xgb_params_by_season=params_by_season,
     )
     cv_path = apply_output_suffix("output/cv_per_season_v3.csv", _output_suffix)
     cv_tuned["per_season"].to_csv(cv_path, index=False)
@@ -1072,18 +1097,17 @@ def main():
     print("\n" + "=" * 70)
     print("STEP 8 -- Hyperparameters for the final model")
     print("=" * 70)
-    if fixed_params:
-        best_params = fixed_params
-    else:
-        from src.models.tuning import tune_hyperparameters
-        best_params = tune_hyperparameters(
-            X_all, y_all, n_trials=30, random_seed=42,
-            sample_weight=weights_all, groups=seasons_all,
-        )
-        _params_path = "output/v4_tuned_params.json"
-        with open(_params_path, "w") as _f:
-            _json.dump(best_params, _f, indent=2)
-        print(f"  Saved tuned params to {_params_path}")
+    from src.models.tuning import tune_hyperparameters
+    best_params = tune_hyperparameters(
+        X_all, y_all, n_trials=30, random_seed=42,
+        sample_weight=weights_all, groups=seasons_all,
+    )
+    # All-season params for the forward model only -- never reuse them
+    # for LOSO (every holdout helped choose them).
+    _params_path = apply_output_suffix("output/v4_final_model_params.json", _output_suffix)
+    with open(_params_path, "w") as _f:
+        _json.dump(best_params, _f, indent=2)
+    print(f"  Saved tuned params to {_params_path}")
     print(f"  Final-model params: {best_params}")
 
     # -- Step 9: Train final model (with weights) -------------------------

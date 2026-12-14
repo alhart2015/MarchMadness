@@ -16,6 +16,7 @@ Usage (~25-30 min):
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -34,6 +35,10 @@ def main(argv=None) -> int:
     parser.add_argument("--seeds", default=",".join(map(str, STAGE1_SEEDS)))
     parser.add_argument("--tune-trials", type=int, default=30)
     parser.add_argument("--out", default="output/pairwise_v4.csv")
+    parser.add_argument(
+        "--params-out", default="output/v4_loso_params_by_season.json",
+        help="Per-holdout tuned params; pass its contents as "
+             "MM_TUNED_PARAMS_V3 for leak-free fast reruns/ablations")
     args = parser.parse_args(argv)
     seeds = [int(s) for s in args.seeds.split(",") if s.strip()]
 
@@ -56,7 +61,11 @@ def main(argv=None) -> int:
     pooled = (ps.log_loss * ps.n_games).sum() / ps.n_games.sum()
     print(f"[stage1] seeds {seeds}: pooled LOSO log loss {pooled:.4f}, "
           f"accuracy {(ps.accuracy * ps.n_games).sum() / ps.n_games.sum():.3f}")
-    print(f"[stage1] wrote {out}")
+    params_out = Path(args.params_out)
+    params_out.write_text(json.dumps(
+        {"by_season": {str(k): v for k, v in sorted(cv["tuned_params_by_season"].items())}},
+        indent=2) + "\n")
+    print(f"[stage1] wrote {out} and {params_out}")
     return 0
 
 

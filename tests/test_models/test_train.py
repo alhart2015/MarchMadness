@@ -114,3 +114,12 @@ def test_seed_ensemble_averages_member_probabilities():
     np.testing.assert_allclose(ens.predict_proba(X)[:, 1], expected, rtol=1e-6)
     # Seeds must actually differ, or averaging is a no-op.
     assert not np.allclose(members[0].predict_proba(X), members[1].predict_proba(X))
+
+
+def test_load_params_by_season_accepts_per_holdout_and_refuses_shared():
+    from src.enhanced_model_v3 import load_params_by_season
+
+    out = load_params_by_season('{"by_season": {"2003": {"max_depth": 3}}}')
+    assert out == {2003: {"max_depth": 3}}
+    with pytest.raises(ValueError, match="leaks tuning"):
+        load_params_by_season('{"max_depth": 3, "n_estimators": 300}')
