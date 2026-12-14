@@ -49,7 +49,7 @@ python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v4.csv (~2
 ```
 
 Forward prediction for a new tournament is not yet wired to the fixed
-pipeline; see `TODO.md`.
+pipeline; see issue #43.
 
 ## Layout
 
@@ -57,4 +57,4 @@ pipeline; see `TODO.md`.
 - `src/enhanced_model_v3.py`, `src/build_stage1_pairwise.py` -- production pipeline
 - `src/` (other top-level scripts) -- mostly one-off experiment drivers
 - `docs/history.md` -- experiment log; `docs/notes/` -- findings; `docs/superpowers/` -- specs and plans
-- `TODO.md` -- open work; `CLAUDE.md` -- rules for coding agents
+- GitHub issues -- open work; `CLAUDE.md` -- rules for coding agents

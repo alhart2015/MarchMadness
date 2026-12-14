@@ -2,9 +2,13 @@
 
 NCAA men's tournament prediction: pairwise win probabilities -> bracket
 picks for **bracket pools (the primary goal)**; Kaggle March Machine
-Learning Mania submissions are secondary. Open work is in
-`TODO.md`; the full record of what has been tried (and why it failed) is
-`docs/history.md` -- read the relevant part before proposing an experiment.
+Learning Mania submissions are secondary. Open work is tracked in
+GitHub issues (`gh issue list`; labels `blocking-2027`, `engineering`,
+`research`, `priority:high`) -- not in a markdown file. The full record
+of what has been tried (and why it failed) is `docs/history.md` -- read
+the relevant part before proposing an experiment. Verdicts there from
+before 2026-12-14 were judged on one stage-1 frame by bracket points;
+re-judge borderline ones by multi-seed log loss before relying on them.
 
 ## Correctness over speed
 
@@ -62,8 +66,8 @@ calibration, hyperparameters tuned inside each LOSO holdout, five seeds
 | `output/pairwise_v8.csv` (stage-2 experiment baseline) | `python -m src.train_stage2` | ~10 s |
 
 There is no forward-prediction (prediction-year bracket) path on the
-fixed pipeline yet, and most other `src/*.py` scripts are one-off
-experiment drivers (TODO.md).
+fixed pipeline yet (#43), and most other `src/*.py` scripts are
+one-off experiment drivers (#46).
 
 ## Setup
 
