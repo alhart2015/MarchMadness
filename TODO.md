@@ -29,8 +29,24 @@ artifacts and hardcoded bracket totals.
   drift alone (2034 -> 1983) is another data point that single-seed v8
   bracket totals carry large non-signal variance -- compare stage-2
   experiments only against a same-env baseline.
-- Not re-verified: `pairwise_v8_ens30.csv` / `pairwise_v13.csv` (v13
-  production, 2106) were not regenerated in the locked env.
+- Regenerated v13 production in the locked env (supersedes the 2106
+  figures in the 2026-05-14 entries below). The original ensemble seed
+  list was never recorded and could not be recovered (seeds 0-29, 1-30,
+  42-71 all land ~0.0019 mean abs diff from the old ens30), so the
+  canonical list is now fixed at 42..71 (project `random_seed: 42`):
+
+  ```bash
+  python -m src.train_stage2_v10 --features v8 --hparams v8 \
+      --seeds $(seq -s, 42 71) --pairwise-out output/pairwise_v8_ens30.csv
+  python -m src.score_v13_blend   # defaults: alpha 0.6, edge 0.55
+  ```
+
+  Both byte-deterministic across reruns. Results (22 LOSO seasons):
+  v8_ens30 **1972**, v13 **2134** brkt pts vs pure v4 1955 (+179) and
+  single-seed v8 1983 (+151). LOSO `{0, 0.6}` still picks 0.6 in 22/22
+  seasons; per-season vs v4: 15W-7L-0T. v13 across the three candidate
+  seed lists: 2103-2137 -- **ensemble seed choice alone moves v13 by
+  ~34 pts**, so treat stage-2 deltas under ~35 pts as noise.
 
 ## Done 2026-05-14 -- XGB env drift cleanup (Option 3 hybrid)
 
