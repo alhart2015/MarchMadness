@@ -65,3 +65,11 @@ Reference: Vegas closing lines LL 0.545.
 - Prior "PASS/FAIL" verdicts judged on a single stage-1 frame by bracket
   points (docs/history.md) carry this same noise and should not be
   trusted at margins below ~90 pts.
+
+## Canonical regeneration
+
+`python -m src.build_stage1_pairwise`: nested tuning (30 trials, tuned
+once per holdout), seeds 42..46 averaged per holdout, 25 min. Pooled LL
+0.5550, accuracy 70.1%, ECE 0.019, 1912 brkt pts. v8 regenerated on it:
+1961 pts, LL 0.556 (stage 2 no longer improves log loss). v13 and the
+30-seed ensemble artifacts were removed.
