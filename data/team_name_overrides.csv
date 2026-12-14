@@ -1,5 +1,17 @@
-external_name,kaggle_team_id
-UConn,1163
-St. Mary's,1348
-Miami FL,1246
-NC State,1314
+external_name,kaggle_team_id,note
+Queens,1474,Queens NC (KenPom and Vegas)
+Saint Francis,1384,KenPom 2025: St Francis PA (St Francis NY is 1383)
+Southeast Missouri St.,1369,KenPom
+Texas A&M Corpus Chris,1394,KenPom
+Cal St. Bakersfield,1167,KenPom
+Mississippi Valley St.,1290,KenPom; not Mississippi St (1280)
+A&M-Commerce,1477,Vegas; renamed East Texas A&M
+Arkansas-Little R,1114,Vegas truncation
+Florida Gulf Coas,1195,Vegas truncation
+UT Rio Grande Valley,1410,Vegas
+Nevada Wolf,1305,Vegas name for Nevada from 2025
+NJ Tech,1312,Vegas; NJIT (ASUN opponents 2016-18)
+Rhode Island Sc,1348,Vegas 2026-02-07 vs Richmond; return game of 2026-01-21
+Alaska Anchorage,,not Division I
+Chaminade,,not Division I
+Lsu-Shreveport,,not Division I

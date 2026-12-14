@@ -9,20 +9,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.ingest.team_mapping import build_vegas_name_lookup, resolve_vegas_name
-
-
-def resolve_vegas_names(vegas_df: pd.DataFrame, teams: pd.DataFrame,
-                        spellings: pd.DataFrame) -> dict[str, int]:
-    """{vegas team name: TeamID} for every name that resolves."""
-    name_to_id = build_vegas_name_lookup(teams, spellings)
-    fuzzy_cache: dict = {}
-    resolution = {}
-    for name in set(vegas_df["home"].unique()) | set(vegas_df["road"].unique()):
-        tid = resolve_vegas_name(name, name_to_id, fuzzy_cache)
-        if tid is not None:
-            resolution[name] = tid
-    return resolution
 
 
 def compute_vegas_features(vegas_df: pd.DataFrame,

@@ -111,8 +111,10 @@ and nothing can regenerate them (#45 replaces it).
   `src/models/matchup.py`. Extend it; don't rebuild pairs elsewhere.
 - **Kaggle `TeamID` is the only join key.** External names (Vegas,
   KenPom, Barttorvik) are resolved to `TeamID` at the ingest boundary --
-  `src/ingest/team_mapping.py` with `data/team_name_overrides.csv` is the
-  intended single resolver. `Season` is the integer year the season ends.
+  `TeamResolver` in `src/ingest/team_mapping.py` is the single resolver.
+  It never fuzzy-matches: an unknown name raises, and the fix is a verified
+  row in `data/team_name_overrides.csv` (blank TeamID = not Division I).
+  `Season` is the integer year the season ends.
 - **Config through `src/config.py`** (`data_path`, `first_season`,
   `predict_season`, `round_scoring`); never hardcode data paths, seasons,
   or scoring weights. Model hyperparameters belong in code, not config.
