@@ -30,8 +30,10 @@ live in `docs/history.md` -- check it before proposing an experiment.
    pools (confirmed 2026-12-14), and the chalk bracket ties the crowd.
    Given pairwise probabilities, choose the bracket that maximizes
    P(top-k finish) against a model of opponent picks (public pick
-   distributions, e.g. the supplemental `Public Picks.csv`), parameterized
-   by pool size and scoring. Never tried. Depends on calibrated
+   distributions), parameterized by pool size and scoring. Never tried.
+   Data gap: the supplemental `Public Picks.csv` covers only 2025, so a
+   multi-season backtest needs historical public pick percentages (e.g.
+   ESPN Who Picked Whom) or a seed-based opponent model as a stand-in. Depends on calibrated
    probabilities (v4 is over-confident vs Vegas: LL 0.559 vs 0.545), so
    pair it with a calibration check; `pool_optimizer.py` and
    `src/bracket/` are the starting points to evaluate.
