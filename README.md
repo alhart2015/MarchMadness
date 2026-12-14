@@ -53,8 +53,9 @@ pipeline; see issue #43.
 
 ## Layout
 
-- `src/ingest/`, `src/features/`, `src/models/`, `src/bracket/` -- core library
-- `src/enhanced_model_v3.py`, `src/build_stage1_pairwise.py` -- production pipeline
-- `src/` (other top-level scripts) -- mostly one-off experiment drivers
+- `src/enhanced_model.py`, `src/enhanced_model_v3.py` -- data loading and features (to be moved into the library)
+- `src/build_stage1_pairwise.py` -- builds the canonical LOSO frame; `src/score_chalk_brackets.py` -- bracket-points metric
+- `src/features/`, `src/models/`, `src/bracket/`, `src/ingest/` -- library modules
+- `src/ablate_v4.py`, `src/kaggle_submission.py`, `src/pool_optimizer.py` -- tools
 - `docs/history.md` -- experiment log; `docs/notes/` -- findings; `docs/superpowers/` -- specs and plans
 - GitHub issues -- open work; `CLAUDE.md` -- rules for coding agents

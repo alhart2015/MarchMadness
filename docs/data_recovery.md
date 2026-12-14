@@ -12,7 +12,7 @@ tracked. After a fresh clone or any data loss, rebuild from it.
 | `data/raw/vegas_lines/` (23 files) | The Prediction Tracker lines `ncaabb03..25.csv`; file YY = Kaggle Season YY+1 | tarball |
 | `data/raw/bracket_2026.csv`, `data/bracket/`, `data/team_name_overrides.csv` | Bracket structure, PDFs, name overrides | git |
 | `data/cache/` | Derived caches (Massey, Colley, ...) | regenerated automatically on next run |
-| `output/pairwise_v4.csv`, `v4_loso_params_by_season.json`, `pairwise_v8.csv`, `pairwise_probs.json` | Canonical pipeline outputs | git (force-added) |
+| `output/pairwise_v4.csv`, `v4_loso_params_by_season.json`, `pairwise_probs.json` | Canonical pipeline outputs | git (force-added) |
 
 Note: the tarball's Mania bundle is the 2026-03-17 pre-tournament
 snapshot -- it has 2026 seeds but no 2026 tournament results.

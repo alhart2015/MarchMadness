@@ -40,16 +40,16 @@ Honest baselines (locked env, 2026-12-14, 22 seasons 2003-2025 excl. 2020):
 |---|---|---|---|
 | Vegas closing lines | -- | 0.545 | 0.029 |
 | **Stage 1 "v4" (`pairwise_v4.csv`, production)** | **1912** | **0.555** (acc 70.1%) | 0.019 |
-| Stage-2 v8 on it (`pairwise_v8.csv`, experiment baseline) | 1961 | 0.556 | -- |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moves
-bracket points 1915-2008; stage-2 seed lists move them another ~35.
-Bracket-point deltas inside that are not findings -- average over seeds,
+bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
 and prefer log loss (stable to ~0.001) for model selection.
 
 **Stage 2 and v13 are retired** (2026-12-14). v13's +179 was a property
 of one stage-1 frame and averaged -24 on retrained ones; v8 no longer
 improves log loss. See `docs/notes/2026-12-14-loso-tuning-calibration-leak.md`.
+Their code, and every closed experiment driver, was deleted 2026-12-14;
+`docs/history.md` records them and git history has the code.
 
 ## Production pipeline
 
@@ -63,11 +63,14 @@ calibration, hyperparameters tuned inside each LOSO holdout, five seeds
 |---|---|---|
 | `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~25 min |
 | `output/v4_loso_params_by_season.json` (per-holdout tuned params; `MM_TUNED_PARAMS_V3` for leak-free ablations) | same run | -- |
-| `output/pairwise_v8.csv` (stage-2 experiment baseline) | `python -m src.train_stage2` | ~10 s |
 
 There is no forward-prediction (prediction-year bracket) path on the
-fixed pipeline yet (#43), and most other `src/*.py` scripts are
-one-off experiment drivers (#46).
+fixed pipeline yet (#43). Feature computation lives in the two scripts
+`src/enhanced_model.py` (data loading, base features) and
+`enhanced_model_v3.py` (Vegas, KenPom, LOSO), not in `src/features/`;
+moving it into the library is planned. Other entry points:
+`score_chalk_brackets` (the metric), `ablate_v4` (feature ablations),
+`kaggle_submission`, `pool_optimizer`.
 
 ## Setup
 
