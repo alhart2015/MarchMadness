@@ -4,7 +4,7 @@
 **Branch:** feat/plain-bt-clean-rerun
 **Recovery context:** TODO.md "CONTAMINATION DISCOVERED 2026-05-04" -> step 5,
 sub-priority "Plain BT standalone re-eval" (named highest signal/noise of the
-marginal-rejections list in `docs/notes/2026-05-04-v9c-clean-rerun.md` § Follow-ups).
+marginal-rejections list in `docs/notes/2026-05-04-v9c-clean-rerun.md` S Follow-ups).
 **Predecessors:**
 - Original BT findings (NO-GO under leaky baseline): `docs/notes/2026-05-01-bayesian-stage1.md`
 - Original BT spec: `docs/superpowers/specs/2026-05-01-bayesian-stage1-design.md`
@@ -38,8 +38,8 @@ follow-up PR if and only if this gate flips PASS.
 
 - Reproducibility check: re-run `python src/train_bt_stage1.py` (~8 sec)
   and byte-compare new `output/pairwise_bt.csv` against the tracked one
-  (PR 12 force-added). If md5 matches → discard re-run, keep tracked.
-  If md5 differs → halt and investigate before drawing conclusions.
+  (PR 12 force-added). If md5 matches -> discard re-run, keep tracked.
+  If md5 differs -> halt and investigate before drawing conclusions.
 - Modify `src/diagnose_bt_vs_v4.py`: add `--curve-out` flag (default
   `output/diag_bt_vs_v4_curve.csv`). Always emit a 2-column CSV
   `w,ll_blend` with 101 rows (`w` from 0.00 to 1.00 step 0.01). Keep the
@@ -109,7 +109,7 @@ than the priority list expects.
    output artifacts.
 6. Sanity gates on the run output:
    - `n_games == 1449` (matches PR 12's matched-game set).
-   - Stdout `ll_v4` ≈ 0.5588 (clean v4 LL from PR 21/23, within 0.005).
+   - Stdout `ll_v4` ~ 0.5588 (clean v4 LL from PR 21/23, within 0.005).
    - Curve CSV has 101 rows, header `w,ll_blend`.
 7. Read the gate verdict from `output/diag_bt_vs_v4.json`. Apply
    decision matrix.
@@ -124,7 +124,7 @@ than the priority list expects.
    sklearn `LogisticRegression` may not be across versions), or silent
    data corruption. Halt and investigate before drawing conclusions
    from the diagnostic; the assumption "BT is unchanged across the
-   leaky→clean transition" is load-bearing for this PR.
+   leaky->clean transition" is load-bearing for this PR.
 2. **`n_games` mismatch with PR 12 (1449).** Either `pairwise_v4.csv`
    has different pair coverage than PR 12 expected, or the join logic
    in `compute_diagnostic` drifted. Halt and reconcile; the matched-game
@@ -143,7 +143,7 @@ than the priority list expects.
    write to a temp path (`output/pairwise_bt_repro.csv`), then compare
    against tracked, then delete temp.
 5. **Junction wipe risk during cleanup.** Per `feedback_windows_junction_delete.md`
-   memory and `docs/data_recovery.md` § Prevention. Use `git worktree
+   memory and `docs/data_recovery.md` S Prevention. Use `git worktree
    remove` for cleanup; do not use PowerShell `(Get-Item).Delete()` or
    recursive PowerShell removes on the worktree dir.
 

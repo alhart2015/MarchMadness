@@ -142,7 +142,7 @@ training), `r(resid_A, resid_B)` could rise.
    - `n_played_games == 1449` (matches PR 14 + PR 24 matched-game set).
    - Stdout `ll_v4` ~ 0.5588 (clean v4 LL from PR 21/23, within 0.005).
    - Stdout `ll_peer_a` ~ 0.5720 (PR 14 leaky number; expected
-     byte-equal trip → identical LL on identical data → identical CSV).
+     byte-equal trip -> identical LL on identical data -> identical CSV).
    - PEER_B coverage: `n_played_games` identical between v4, PEER_A,
      PEER_B (the diagnostic raises ValueError on mismatch).
 7. Read the gate verdict from JSON. Apply decision matrix.
@@ -179,7 +179,7 @@ training), `r(resid_A, resid_B)` could rise.
    warm cache; PEER_B should be roughly ` cache_warm_loso_only` time.
 5. **Junction wipe risk during cleanup.** Per
    `feedback_windows_junction_delete.md` memory and
-   `docs/data_recovery.md` § Prevention. Use `git worktree remove` for
+   `docs/data_recovery.md` S Prevention. Use `git worktree remove` for
    cleanup; do not use PowerShell `(Get-Item).Delete()` or recursive
    PowerShell removes on the worktree dir.
 

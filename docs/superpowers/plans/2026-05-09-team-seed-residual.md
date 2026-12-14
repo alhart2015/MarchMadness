@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add two team-program tournament-history features to v4's stack — `team_seed_residual_mean_10yr` (continuity, shrunk mean of per-seed residuals over prior 10yr) and `team_seed_residual_ewma_hl2` (momentum, shrunk EWMA at HL=2). Phase 1 ships the module + diagnostic + tests with no v4 wire-in (sanity-check artifacts for human review). Phase 2 wires into `enhanced_model_v3.py`'s feature build, runs full 22-season LOSO, applies v8 stage-2, scores bracket points, and emits a verdict per pre-registered bands (PASS ≥+20 with fragility check / MARGINAL +10..+20 / FAIL <+10).
+**Goal:** Add two team-program tournament-history features to v4's stack -- `team_seed_residual_mean_10yr` (continuity, shrunk mean of per-seed residuals over prior 10yr) and `team_seed_residual_ewma_hl2` (momentum, shrunk EWMA at HL=2). Phase 1 ships the module + diagnostic + tests with no v4 wire-in (sanity-check artifacts for human review). Phase 2 wires into `enhanced_model_v3.py`'s feature build, runs full 22-season LOSO, applies v8 stage-2, scores bracket points, and emits a verdict per pre-registered bands (PASS >=+20 with fragility check / MARGINAL +10..+20 / FAIL <+10).
 
-**Architecture:** New module `src/features/team_history.py` implements pure functions: `compute_per_seed_baseline` (leak-safe via explicit `max_season` arg + assertion), `shrunk_mean` and `shrunk_ewma` (both decay-independent, `n`-based shrinkage), `compute_team_residuals_in_window`, and the `compute_team_history_features` DataFrame integrator. Phase 1 driver `src/diagnose_team_seed_residual.py` produces 5 sanity-check artifacts (per-seed baseline, 9-champion residuals with hand-computable cross-check, correlation matrix vs incumbents, distribution percentiles, top/bottom-10). Phase 2 mirrors `coach.py`'s join pattern at `enhanced_model_v3.py:830-840`. Anchors throughout: empty-input → 0; `max_season` violation → assertion error; `MM_FEATURE_DROP=team_seed_residual_mean_10yr,team_seed_residual_ewma_hl2` reproduces canonical clean v4 baseline byte-equal.
+**Architecture:** New module `src/features/team_history.py` implements pure functions: `compute_per_seed_baseline` (leak-safe via explicit `max_season` arg + assertion), `shrunk_mean` and `shrunk_ewma` (both decay-independent, `n`-based shrinkage), `compute_team_residuals_in_window`, and the `compute_team_history_features` DataFrame integrator. Phase 1 driver `src/diagnose_team_seed_residual.py` produces 5 sanity-check artifacts (per-seed baseline, 9-champion residuals with hand-computable cross-check, correlation matrix vs incumbents, distribution percentiles, top/bottom-10). Phase 2 mirrors `coach.py`'s join pattern at `enhanced_model_v3.py:830-840`. Anchors throughout: empty-input -> 0; `max_season` violation -> assertion error; `MM_FEATURE_DROP=team_seed_residual_mean_10yr,team_seed_residual_ewma_hl2` reproduces canonical clean v4 baseline byte-equal.
 
 **Tech Stack:** Python, pandas, numpy, xgboost (existing v3/v4/v8 training), pytest. Inputs: `data/raw/march-machine-learning-2026/MNCAATourneyDetailedResults.csv`, `MNCAATourneySeeds.csv`. Existing pieces reused: `src/features/coach.py` (`day_to_round` round-mapping convention), `src/enhanced_model_v3.py` (`compute_all_features` and the `MM_FEATURE_DROP` ablation hook).
 
@@ -24,18 +24,18 @@
 **Created (committed):**
 
 - `src/features/team_history.py` (~200 LOC)
-  - Public: `compute_per_seed_baseline(tourney_results: pd.DataFrame, max_season: int) -> dict[int, float]` — per-seed expected `rounds_won`, computed from `Season <= max_season` only. Asserts no input row violates `max_season`. Falls back to overall mean for seeds with 0 observations.
-  - Public: `shrunk_mean(residuals: list[float], k: int = 3) -> float` — `(sum(residuals) + 0) / (len + k)`; returns 0.0 for empty input.
-  - Public: `shrunk_ewma(residuals_with_age: list[tuple[int, float]], half_life: float = 2.0, k: int = 3) -> float` — weighted mean with `w(a) = 0.5**((a-1)/half_life)`, then n-based shrinkage; returns 0.0 for empty input.
-  - Public: `compute_team_residuals_in_window(season: int, team_id: int, window_years: int, baseline: dict[int, float], tourney_results: pd.DataFrame, seeds: pd.DataFrame) -> list[tuple[int, int, float]]` — returns `[(years_ago, prior_seed, residual), ...]` for the team's prior tournament appearances within `[season - window_years, season - 1]`.
-  - Public: `compute_team_history_features(tournament_field: pd.DataFrame, tourney_results: pd.DataFrame, seeds: pd.DataFrame, window_years: int = 10) -> pd.DataFrame` — DataFrame with columns `[Season, TeamID, team_seed_residual_mean_10yr, team_seed_residual_ewma_hl2]`, one row per `(Season, TeamID)` in `tournament_field`. Re-uses `src.features.coach.day_to_round`.
-  - Private: `_extract_seed_num(seed_str: str) -> int` — `"W01"` → `1`, `"X16a"` → `16`. Mirrors the established `seeds["Seed"].str.extract(r"(\d+)")` pattern from `src/audit_v4_gap_vegas.py:_load_seeds_lookup`.
-  - Private: `_rounds_won_per_team_season(tourney_results: pd.DataFrame, max_season: int | None) -> pd.DataFrame` — returns `(Season, TeamID, rounds_won)`. **Convention:** `rounds_won` = number of games the team won in that tournament. Champion = 6 wins (R64 + R32 + S16 + E8 + F4 + Champ). R64 loser = 0 wins. First Four wins (DayNum 134-135) count, mirroring `src/features/coach.py`. Implementation: count rows in `tourney_results` where `team_id == WTeamID` per `(Season, TeamID)`.
+  - Public: `compute_per_seed_baseline(tourney_results: pd.DataFrame, max_season: int) -> dict[int, float]` -- per-seed expected `rounds_won`, computed from `Season <= max_season` only. Asserts no input row violates `max_season`. Falls back to overall mean for seeds with 0 observations.
+  - Public: `shrunk_mean(residuals: list[float], k: int = 3) -> float` -- `(sum(residuals) + 0) / (len + k)`; returns 0.0 for empty input.
+  - Public: `shrunk_ewma(residuals_with_age: list[tuple[int, float]], half_life: float = 2.0, k: int = 3) -> float` -- weighted mean with `w(a) = 0.5**((a-1)/half_life)`, then n-based shrinkage; returns 0.0 for empty input.
+  - Public: `compute_team_residuals_in_window(season: int, team_id: int, window_years: int, baseline: dict[int, float], tourney_results: pd.DataFrame, seeds: pd.DataFrame) -> list[tuple[int, int, float]]` -- returns `[(years_ago, prior_seed, residual), ...]` for the team's prior tournament appearances within `[season - window_years, season - 1]`.
+  - Public: `compute_team_history_features(tournament_field: pd.DataFrame, tourney_results: pd.DataFrame, seeds: pd.DataFrame, window_years: int = 10) -> pd.DataFrame` -- DataFrame with columns `[Season, TeamID, team_seed_residual_mean_10yr, team_seed_residual_ewma_hl2]`, one row per `(Season, TeamID)` in `tournament_field`. Re-uses `src.features.coach.day_to_round`.
+  - Private: `_extract_seed_num(seed_str: str) -> int` -- `"W01"` -> `1`, `"X16a"` -> `16`. Mirrors the established `seeds["Seed"].str.extract(r"(\d+)")` pattern from `src/audit_v4_gap_vegas.py:_load_seeds_lookup`.
+  - Private: `_rounds_won_per_team_season(tourney_results: pd.DataFrame, max_season: int | None) -> pd.DataFrame` -- returns `(Season, TeamID, rounds_won)`. **Convention:** `rounds_won` = number of games the team won in that tournament. Champion = 6 wins (R64 + R32 + S16 + E8 + F4 + Champ). R64 loser = 0 wins. First Four wins (DayNum 134-135) count, mirroring `src/features/coach.py`. Implementation: count rows in `tourney_results` where `team_id == WTeamID` per `(Season, TeamID)`.
 
 - `src/diagnose_team_seed_residual.py` (~150 LOC)
-  - Public: `main(argv) -> int` — CLI driver. Loads data, calls `compute_team_history_features`, joins with v4 incumbents from latest `pairwise_v4.csv`-anchored team-feature snapshot, writes JSON + log artifacts.
+  - Public: `main(argv) -> int` -- CLI driver. Loads data, calls `compute_team_history_features`, joins with v4 incumbents from latest `pairwise_v4.csv`-anchored team-feature snapshot, writes JSON + log artifacts.
   - Private: `_emit_per_seed_baseline(baseline, tourney_results, log_lines, json_dict) -> None`.
-  - Private: `_emit_champion_residuals(features_df, tourney_results, seeds, log_lines, json_dict) -> None` — for each of 9 champions 2015-2024, dump prior-window appearances with year_ago + seed + rounds_won, the computed feature values, and a manual-cross-check value computed in-place.
+  - Private: `_emit_champion_residuals(features_df, tourney_results, seeds, log_lines, json_dict) -> None` -- for each of 9 champions 2015-2024, dump prior-window appearances with year_ago + seed + rounds_won, the computed feature values, and a manual-cross-check value computed in-place.
   - Private: `_emit_correlation_matrix(features_df, incumbent_features_csv, log_lines, json_dict) -> None`.
   - Private: `_emit_distribution_percentiles(features_df, log_lines, json_dict) -> None`.
   - Private: `_emit_top_bottom_n(features_df, n, teams_lookup, log_lines, json_dict) -> None`.
@@ -45,13 +45,13 @@
 
 **Modified:**
 
-- `src/enhanced_model_v3.py` — add ~7 lines after the coach-features block (line 840), mirroring the `compute_coach_features` pattern. Single import line at top of file.
+- `src/enhanced_model_v3.py` -- add ~7 lines after the coach-features block (line 840), mirroring the `compute_coach_features` pattern. Single import line at top of file.
 
 **Generated (force-added per `.gitignore: output/`):**
 
 - `output/team_seed_residual_diagnostic.json`
 - `output/team_seed_residual_diagnostic.log`
-- (Phase 2 only) `output/team_seed_residual_loso_summary.json` — per-season LL/brkt-pts deltas + verdict band.
+- (Phase 2 only) `output/team_seed_residual_loso_summary.json` -- per-season LL/brkt-pts deltas + verdict band.
 
 ---
 
@@ -241,13 +241,13 @@ def test_per_seed_baseline_basic():
     """1-seeds: avg of (4, 1, 6) = 11/3; 16-seeds: avg 0."""
     from src.features.team_history import compute_per_seed_baseline
     tr = _toy_tourney([
-        # 2021: team 100 (1-seed) wins R64, R32, S16, E8 → 4 wins (loses F4)
+        # 2021: team 100 (1-seed) wins R64, R32, S16, E8 -> 4 wins (loses F4)
         (2021, 136, 100, 116), (2021, 138, 100, 117),
         (2021, 143, 100, 118), (2021, 145, 100, 119),
         (2021, 152, 120, 100),  # team 100 loses F4
-        # 2022: team 200 (1-seed) wins R64 only → 1 win
+        # 2022: team 200 (1-seed) wins R64 only -> 1 win
         (2022, 136, 200, 216), (2022, 138, 217, 200),
-        # 2023: team 300 (1-seed) wins championship → 6 wins
+        # 2023: team 300 (1-seed) wins championship -> 6 wins
         (2023, 136, 300, 316), (2023, 138, 300, 317),
         (2023, 143, 300, 318), (2023, 145, 300, 319),
         (2023, 152, 300, 320), (2023, 154, 300, 321),
@@ -293,9 +293,9 @@ def test_per_seed_baseline_missing_seed_falls_back_to_overall_mean():
     ])
     baseline = compute_per_seed_baseline(tr, seeds, max_season=2022)
     # 1-seed observed (avg 2.0), 8-seed observed (avg 0.0), 16-seed observed (avg 0.0).
-    # Seeds 2-7, 9-15 missing → callers fall back via __fallback__.
+    # Seeds 2-7, 9-15 missing -> callers fall back via __fallback__.
     assert baseline["__fallback__"] == pytest.approx(2.0 / 3.0)
-    assert 2 not in baseline  # not observed → caller uses fallback
+    assert 2 not in baseline  # not observed -> caller uses fallback
     assert baseline[1] == 2.0
     assert baseline[8] == 0.0
     assert baseline[16] == 0.0
@@ -396,13 +396,13 @@ def test_shrunk_mean_single_value_shrinks_toward_zero():
 
 
 def test_shrunk_mean_at_n_equals_k_is_halfway():
-    """3 obs averaging 4.0, k=3 → 4.0 * 3 / 6 = 2.0 (halfway between 0 and 4)."""
+    """3 obs averaging 4.0, k=3 -> 4.0 * 3 / 6 = 2.0 (halfway between 0 and 4)."""
     from src.features.team_history import shrunk_mean
     assert shrunk_mean([4.0, 4.0, 4.0], k=3) == pytest.approx(2.0)
 
 
 def test_shrunk_mean_at_large_n_approaches_raw_mean():
-    """100 obs averaging 1.0, k=3 → 100/103 ≈ 0.97."""
+    """100 obs averaging 1.0, k=3 -> 100/103 ~ 0.97."""
     from src.features.team_history import shrunk_mean
     assert shrunk_mean([1.0] * 100, k=3) == pytest.approx(100.0 / 103.0)
 ```
@@ -474,7 +474,7 @@ def test_shrunk_ewma_weights_decay_correctly():
     """4 obs at years_ago = (1, 3, 5, 9) all with residual 2.0, HL=2.
     Weights: w(1)=1.0, w(3)=0.5, w(5)=0.25, w(9)=0.0625.
     Weighted mean = 2.0 (constant residual). After n-shrinkage with n=4, k=3:
-    (4 * 2.0 + 3 * 0) / (4 + 3) = 8/7 ≈ 1.143."""
+    (4 * 2.0 + 3 * 0) / (4 + 3) = 8/7 ~ 1.143."""
     from src.features.team_history import shrunk_ewma
     out = shrunk_ewma([(1, 2.0), (3, 2.0), (5, 2.0), (9, 2.0)],
                       half_life=2, k=3)
@@ -484,7 +484,7 @@ def test_shrunk_ewma_weights_decay_correctly():
 def test_shrunk_ewma_recent_negatives_dominate_old_positive():
     """UConn 2023 walkthrough from spec: years_ago = (9, 7, 2, 1) with
     residuals (+5, +0.3, -1, -1.5). Weights: 0.0625, 0.125, ~0.7071, 1.0.
-    Weighted mean ≈ -0.98. n=4, k=3 → (4 * -0.98 + 0) / 7 ≈ -0.56."""
+    Weighted mean ~ -0.98. n=4, k=3 -> (4 * -0.98 + 0) / 7 ~ -0.56."""
     from src.features.team_history import shrunk_ewma
     out = shrunk_ewma(
         [(9, 5.0), (7, 0.3), (2, -1.0), (1, -1.5)],
@@ -757,11 +757,11 @@ def test_compute_features_uconn_2024_spot_check():
     UConn = TeamID 1163 (verified via MTeams.csv 'TeamName == Connecticut').
     Prior-10-year window for season=2024: seasons 2014-2023.
     UConn's appearances:
-      2014 (7-seed, won championship → rounds_won=6)
-      2016 (9-seed, R32 loss → rounds_won=1)
-      2021 (7-seed, R64 loss → rounds_won=0)
-      2022 (5-seed, R64 loss → rounds_won=0)
-      2023 (4-seed, won championship → rounds_won=6)
+      2014 (7-seed, won championship -> rounds_won=6)
+      2016 (9-seed, R32 loss -> rounds_won=1)
+      2021 (7-seed, R64 loss -> rounds_won=0)
+      2022 (5-seed, R64 loss -> rounds_won=0)
+      2023 (4-seed, won championship -> rounds_won=6)
     """
     from src.features.team_history import (
         compute_per_seed_baseline,
@@ -800,7 +800,7 @@ def test_compute_features_uconn_2024_spot_check():
 
     assert row["team_seed_residual_mean_10yr"] == pytest.approx(expected_mean, abs=1e-9)
     assert row["team_seed_residual_ewma_hl2"] == pytest.approx(expected_ewma, abs=1e-9)
-    # Sanity: UConn 2024 should have ≥ 4 prior appearances in window
+    # Sanity: UConn 2024 should have >= 4 prior appearances in window
     assert len(residuals) >= 4
 ```
 
@@ -1250,7 +1250,7 @@ cd /c/Users/alden/MarchMadness && \
   python -m src.enhanced_model_v3 2>&1 | tee output/anchor_invariance_run.log
 ```
 
-Expected: writes a fresh `output/pairwise_v4.csv` (overwriting the canonical one). After the run, compare against the prior canonical file — but since we're overwriting, do this BEFORE the run:
+Expected: writes a fresh `output/pairwise_v4.csv` (overwriting the canonical one). After the run, compare against the prior canonical file -- but since we're overwriting, do this BEFORE the run:
 
 - [ ] **Step 2: Pre-run snapshot of canonical baseline**
 
@@ -1320,7 +1320,7 @@ cp output/pairwise_v8.csv output/pairwise_v8_with_team_history.csv
 
 - [ ] **Step 4: Score 22-season bracket points**
 
-NOTE: `score_pairwise_path` returns `{"total_pts": float, "per_season_pts": {...}}` — the key is `total_pts`, NOT `total`.
+NOTE: `score_pairwise_path` returns `{"total_pts": float, "per_season_pts": {...}}` -- the key is `total_pts`, NOT `total`.
 
 ```bash
 cd /c/Users/alden/MarchMadness && python -c "
@@ -1436,26 +1436,26 @@ cd /c/Users/alden/MarchMadness && git add -f output/team_seed_residual_loso_summ
 ## Self-review notes
 
 **Spec coverage check (against `docs/superpowers/specs/2026-05-09-team-seed-residual-design.md`):**
-- "Two new XGB features" — covered by Tasks 6 (feature build) + 8 (wire-in).
-- "Empirical per-seed baseline, leak-safe" — Task 2 (`compute_per_seed_baseline` with assertion + tests).
-- "Window=10, HL=2, k=3" — defaults locked into all five public functions.
-- "Bayesian shrinkage" — Tasks 3 (`shrunk_mean`) + 4 (`shrunk_ewma` with n-based shrinkage explanation).
-- "Phase 1 sanity-check artifacts (5 items)" — Task 7's diagnostic emits all 5.
-- "Phase 2 LOSO + pre-registered verdict bands" — Tasks 10-11.
-- "Anchor invariance check" — Task 9.
-- "Per-season fragility check" — explicit in Task 11's Python.
-- "Hand-computed UConn 2024 spot check" — Task 6 step 1 test.
-- "Test convention `rounds_won = games won, champion = 6`" — Task 1 test docstring + Task 6 docstring + spec walkthrough comments.
+- "Two new XGB features" -- covered by Tasks 6 (feature build) + 8 (wire-in).
+- "Empirical per-seed baseline, leak-safe" -- Task 2 (`compute_per_seed_baseline` with assertion + tests).
+- "Window=10, HL=2, k=3" -- defaults locked into all five public functions.
+- "Bayesian shrinkage" -- Tasks 3 (`shrunk_mean`) + 4 (`shrunk_ewma` with n-based shrinkage explanation).
+- "Phase 1 sanity-check artifacts (5 items)" -- Task 7's diagnostic emits all 5.
+- "Phase 2 LOSO + pre-registered verdict bands" -- Tasks 10-11.
+- "Anchor invariance check" -- Task 9.
+- "Per-season fragility check" -- explicit in Task 11's Python.
+- "Hand-computed UConn 2024 spot check" -- Task 6 step 1 test.
+- "Test convention `rounds_won = games won, champion = 6`" -- Task 1 test docstring + Task 6 docstring + spec walkthrough comments.
 
 **Type / signature consistency check:**
 - `compute_per_seed_baseline` returns `dict[int | str, float]` (with `'__fallback__'` key); consumers use `baseline.get(seed, baseline['__fallback__'])`. Consistent in Tasks 2, 5, 6.
-- `shrunk_mean(residuals: list[float], k=3)` — consumed in Task 6 as `shrunk_mean([r for (_, _, r) in residuals], k=3)`. Consistent.
-- `shrunk_ewma(residuals_with_age: list[tuple[int, float]], half_life=2, k=3)` — consumed in Task 6 as `shrunk_ewma([(a, r) for (a, _, r) in residuals], ...)`. Consistent.
+- `shrunk_mean(residuals: list[float], k=3)` -- consumed in Task 6 as `shrunk_mean([r for (_, _, r) in residuals], k=3)`. Consistent.
+- `shrunk_ewma(residuals_with_age: list[tuple[int, float]], half_life=2, k=3)` -- consumed in Task 6 as `shrunk_ewma([(a, r) for (a, _, r) in residuals], ...)`. Consistent.
 - `compute_team_residuals_in_window` returns `list[tuple[int, int, float]]` = `(years_ago, prior_seed, residual)`. Consumed correctly in Task 6 and the diagnostic.
 - `compute_team_history_features` returns DataFrame `[Season, TeamID, team_seed_residual_mean_10yr, team_seed_residual_ewma_hl2]`. Consumed in Task 8 wire-in.
 
 **Placeholder scan:**
-- Task 10 Step 3 references `train_stage2.fit_loso` with a follow-up "(If `train_stage2` doesn't expose a clean LOSO entry point, mirror the recipe from `src/eval_v4_calibration.py:run_phase2`.)" — this is acceptable as the integrating script will need a small amount of glue and the executor has explicit fallback guidance. Not a placeholder; an entry-point uncertainty resolved at execution time.
+- Task 10 Step 3 references `train_stage2.fit_loso` with a follow-up "(If `train_stage2` doesn't expose a clean LOSO entry point, mirror the recipe from `src/eval_v4_calibration.py:run_phase2`.)" -- this is acceptable as the integrating script will need a small amount of glue and the executor has explicit fallback guidance. Not a placeholder; an entry-point uncertainty resolved at execution time.
 - Task 11 Step 2 ("Required sections") lists what to include in the findings note, modeled on the calibration-temperature-scaling note structure. Not a placeholder; standard findings-note recipe.
 
 No TBDs, TODOs, or "implement later" markers. Plan complete.

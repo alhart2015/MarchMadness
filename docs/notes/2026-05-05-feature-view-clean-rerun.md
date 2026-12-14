@@ -211,7 +211,7 @@ NO-GO across both leaky and clean baselines (with the failure pattern
 K=2 semantic-split feature-view as a stage-1 ensemble peer for v4.
 
 The marginal-rejections list shrinks by one. Per the priority order in
-`docs/notes/2026-05-04-v9c-clean-rerun.md` § Follow-ups, after PR 24
+`docs/notes/2026-05-04-v9c-clean-rerun.md` S Follow-ups, after PR 24
 closed plain BT and this PR closes feature-view, the next sub-priority
 is **Hierarchical BT (PR 16) re-eval** (~5 min compute). The HBT spec's
 rho-prediction was already weak (rho 0.45-0.51 leaky; PR 24 + this PR
