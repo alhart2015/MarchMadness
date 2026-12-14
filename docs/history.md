@@ -4,7 +4,8 @@ Archived from `TODO.md` on 2026-12-14. This is the full narrative record
 of the 2026 season's work: the Vegas-leak contamination and recovery,
 every tried-and-rejected experiment with its findings note, the v8/v13
 stage-2 work, and environment-drift cleanups. It is reference material,
-not a to-do list -- open items live in `TODO.md`.
+not a to-do list -- open items live in GitHub issues (TODO.md was
+retired the same day).
 
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
