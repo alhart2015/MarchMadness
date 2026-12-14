@@ -32,29 +32,37 @@ as a leak until shown otherwise.
 
 Honest baselines (locked env, 2026-12-14, 22 seasons 2003-2025 excl. 2020):
 
-| Frame | Bracket pts | Tourney log loss |
-|---|---|---|
-| Vegas closing lines | -- | 0.545 |
-| v4 stage-1 (`pairwise_v4.csv`) | 1955 | 0.559 (acc ~70%) |
-| v8 stage-2 single seed (`pairwise_v8.csv`) | 1983 | 0.553 |
-| **v13 blend (`pairwise_v13.csv`, production)** | **2134** | -- |
+| Frame | Bracket pts | Tourney log loss | ECE |
+|---|---|---|---|
+| Vegas closing lines | -- | 0.545 | 0.029 |
+| **Stage 1 "v4" (`pairwise_v4.csv`, production)** | **1912** | **0.555** (acc 70.1%) | 0.019 |
+| Stage-2 v8 on it (`pairwise_v8.csv`, experiment baseline) | 1961 | 0.556 | -- |
 
-**Noise floor: ~35 brkt pts.** v13 moves 2103-2137 on the stage-2 seed
-list alone. Smaller deltas are not findings.
+**Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moves
+bracket points 1915-2008; stage-2 seed lists move them another ~35.
+Bracket-point deltas inside that are not findings -- average over seeds,
+and prefer log loss (stable to ~0.001) for model selection.
+
+**Stage 2 and v13 are retired** (2026-12-14). v13's +179 was a property
+of one stage-1 frame and averaged -24 on retrained ones; v8 no longer
+improves log loss. See `docs/notes/2026-12-14-loso-tuning-calibration-leak.md`.
 
 ## Production pipeline
 
-| Layer | Producer | Output (force-added) | Runtime |
-|---|---|---|---|
-| Stage 1 "v4" (XGB, 67 features) | `src/enhanced_model_v3.py` (yes, the v3 script makes v4) | `output/pairwise_v4.csv` | 3 h+ |
-| Stage 2 v8 (seed-aware corrector) | `python -m src.train_stage2` | `output/pairwise_v8.csv` | ~10 s |
-| Stage 2 ensemble | `python -m src.train_stage2_v10 --features v8 --hparams v8 --seeds $(seq -s, 42 71) --pairwise-out output/pairwise_v8_ens30.csv` | `output/pairwise_v8_ens30.csv` | ~20 s |
-| v13 blend (toss-ups only) | `python -m src.score_v13_blend` | `output/pairwise_v13.csv` | seconds |
+Production is stage 1 alone: XGB on 67 team-season feature diffs
+(`src/enhanced_model_v3.py`; yes, the v3 script makes "v4"), weighted
+tournament + late-season games, season-grouped slope-only Platt
+calibration, hyperparameters tuned inside each LOSO holdout, five seeds
+(`STAGE1_SEEDS`) averaged.
 
-Stage-1 regen command (delete the old file first; the writer appends):
-`MM_PAIRWISE_OUT=output/pairwise_v4.csv MM_SKIP_DEFAULT_LOSO=1 python -u src/enhanced_model_v3.py`.
-There is no forward-prediction path for v13 yet, and most other
-`src/*.py` scripts are one-off experiment drivers (TODO.md).
+| Output (force-added) | Producer | Runtime |
+|---|---|---|
+| `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~25 min |
+| `output/pairwise_v8.csv` (stage-2 experiment baseline) | `python -m src.train_stage2` | ~10 s |
+
+There is no forward-prediction (prediction-year bracket) path on the
+fixed pipeline yet, and most other `src/*.py` scripts are one-off
+experiment drivers (TODO.md).
 
 ## Setup
 
@@ -71,8 +79,8 @@ There is no forward-prediction path for v13 yet, and most other
 - **LOSO is the only evaluation split** for tournament games -- and that
   includes hyperparameter tuning and calibration: nothing fit for season
   S may see season S. Never shuffle k-fold over matchup rows: the two
-  mirrored rows of one game must stay in the same fold. (`tuning.py` and
-  `train.py` currently violate this -- TODO.md #1.)
+  mirrored rows of one game must stay in the same fold. Pass Season as
+  `groups` to `train_model` / `tune_hyperparameters`.
 - **No information from on or after the predicted game.** Any Vegas- or
   results-derived team feature must be computed from games strictly
   before it (`filter_vegas_to_pre_tournament`). This is the rule the
@@ -85,8 +93,8 @@ There is no forward-prediction path for v13 yet, and most other
   intended single resolver. `Season` is the integer year the season ends.
 - **Config through `load_config()`** (`src/config.py`); don't hardcode
   paths, seasons, or scoring weights in new code.
-- **Stage-2 experiments compare against a same-env baseline** and must
-  beat the noise floor across seeds, not on one seed.
+- **Experiments compare against a same-env baseline** and must beat the
+  noise floor across seeds, not on one seed or one stage-1 frame.
 
 ## Tests
 
