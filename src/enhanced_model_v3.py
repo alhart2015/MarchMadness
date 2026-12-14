@@ -90,9 +90,9 @@ from src.features.late_season import (
     compute_vegas_trend,
 )
 from src.features.coach import compute_coach_features
-# quality_wins (src/features/quality_wins.py) was tested in a backtest
-# (22 seasons): added 0 R64/R32 signal, dropped F4 accuracy by 9pp. Dropped
-# from the pipeline. Kept as a module for reference / future variants.
+# quality_wins was tested in a backtest (22 seasons): added 0 R64/R32
+# signal, dropped F4 accuracy by 9pp. Dropped; module deleted 2026-12-14
+# (see docs/history.md and git history).
 from src.bracket.line_blending import blend_r64_probs
 from src.models.matchup import build_weighted_matchup_data
 
@@ -713,9 +713,8 @@ def leave_one_season_out_cv_weighted(
 def prepare_loso_inputs() -> dict:
     """Build the v3/v4 feature matrix, training data, and per-season top-80
     team ID sets for use by any LOSO-loop trainer. This is the data-setup
-    half of v4's main() extracted as a callable so parallel trainers (e.g.,
-    the LR stage-1 in src/train_lr_stage1.py) can reuse the byte-identical
-    inputs.
+    half of v4's main() extracted as a callable so other LOSO trainers can
+    reuse the byte-identical inputs.
 
     Returns dict with keys:
         feature_matrix      -- pd.DataFrame with TeamID, Season, all features
@@ -889,8 +888,8 @@ def prepare_loso_inputs() -> dict:
         new_feature_names.extend(coach_feat_names)
         print(f"  Coach features: {len(coach_df):,} team-seasons")
 
-    # team_seed_residual_* (src/features/team_history.py) was tried and
-    # rejected 2026-05-09 (-84 brkt pts); see docs/history.md.
+    # team_seed_residual_* was tried and rejected 2026-05-09 (-84 brkt
+    # pts); see docs/history.md.
 
     # quality_wins block removed: 22-season backtest showed -93 bracket pts vs
     # the v3+coach baseline, with F4 accuracy dropping 9pp. Signal already
