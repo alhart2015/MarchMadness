@@ -1,4 +1,4 @@
-"""XGBoost model training with Platt calibration."""
+"""XGBoost model training with leak-free Platt calibration."""
 
 import hashlib
 import json
@@ -9,10 +9,50 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import xgboost as xgb
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.model_selection import StratifiedKFold
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GroupKFold
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_XGB_PARAMS = {
+    "n_estimators": 300,
+    "max_depth": 4,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "eval_metric": "logloss",
+}
+_P_CLIP = 1e-6
+
+
+def _logit(p: np.ndarray) -> np.ndarray:
+    p = np.clip(p, _P_CLIP, 1 - _P_CLIP)
+    return np.log(p / (1 - p))
+
+
+def default_groups(n_rows: int) -> np.ndarray:
+    """Mirrored-pair groups: rows 2k and 2k+1 are one game seen from both
+    sides (build_matchup_data convention) and must share a CV fold."""
+    return np.arange(n_rows) // 2
+
+
+class PlattCalibratedXGB:
+    """Weighted XGB model plus a Platt map fit on out-of-fold predictions.
+
+    predict_proba matches the sklearn classifier contract (n x 2 array).
+    The map is p -> sigmoid(a * logit(p) + b); a=1, b=0 is the identity.
+    """
+
+    def __init__(self, base_model: xgb.XGBClassifier, a: float = 1.0, b: float = 0.0):
+        self.base_model = base_model
+        self.a = float(a)
+        self.b = float(b)
+        self.classes_ = np.array([0, 1])
+
+    def predict_proba(self, X) -> np.ndarray:
+        raw = self.base_model.predict_proba(X)[:, 1]
+        p = 1.0 / (1.0 + np.exp(-(self.a * _logit(raw) + self.b)))
+        return np.column_stack([1.0 - p, p])
 
 
 def train_model(
@@ -21,71 +61,99 @@ def train_model(
     random_seed: int = 42,
     xgb_params: dict | None = None,
     sample_weight: np.ndarray | None = None,
-) -> CalibratedClassifierCV:
-    """Train XGBoost classifier with Platt scaling calibration.
+    groups: np.ndarray | None = None,
+    calibrate: bool = True,
+    n_cal_splits: int = 5,
+) -> PlattCalibratedXGB:
+    """Train a weighted XGBoost classifier with leak-free Platt calibration.
 
-    When sample_weight is provided, the base model is trained on all data
-    with weights, then calibrated on tournament-only rows (weight >= 1.0).
-
-    Returns a CalibratedClassifierCV wrapping the XGBoost model.
+    The returned model predicts with the XGB model fit on ALL rows (with
+    sample_weight). Platt scaling is fit on out-of-fold predictions for the
+    calibration rows -- tournament rows (weight >= 1.0) when weights are
+    given, otherwise all rows -- from models trained the same way on the
+    other folds. Folds are GroupKFold over `groups`; pass Season so an
+    out-of-fold prediction never comes from a model that saw that season.
+    Default groups keep each mirrored pair of rows in one fold.
     """
-    params = {
-        "n_estimators": 300,
-        "max_depth": 4,
-        "learning_rate": 0.05,
-        "subsample": 0.8,
-        "colsample_bytree": 0.8,
-        "random_state": random_seed,
-        "eval_metric": "logloss",
-    }
+    params = {**DEFAULT_XGB_PARAMS, "random_state": random_seed}
     if xgb_params:
         params.update(xgb_params)
 
+    X = X.reset_index(drop=True)
+    y = pd.Series(np.asarray(y)).reset_index(drop=True)
+    w = np.ones(len(y)) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+    groups = default_groups(len(y)) if groups is None else np.asarray(groups)
+    if not (len(X) == len(y) == len(w) == len(groups)):
+        raise ValueError("X, y, sample_weight and groups must have equal length")
+
     base_model = xgb.XGBClassifier(**params)
+    base_model.fit(X, y, sample_weight=w)
+    if not calibrate:
+        return PlattCalibratedXGB(base_model)
 
-    if sample_weight is not None:
-        # Train base model on all data with sample weights
-        base_model.fit(X, y, sample_weight=sample_weight)
+    cal_mask = (w >= 1.0) if sample_weight is not None else np.ones(len(y), bool)
+    n_splits = min(n_cal_splits, len(np.unique(groups[cal_mask])))
+    if n_splits < 2:
+        logger.warning("Too few calibration groups (%d); returning uncalibrated model", n_splits)
+        return PlattCalibratedXGB(base_model)
 
-        # Calibrate on tournament-only rows (weight >= 1.0)
-        tourney_mask = sample_weight >= 1.0
-        X_cal = X.loc[tourney_mask].reset_index(drop=True)
-        y_cal = y.loc[tourney_mask].reset_index(drop=True)
+    oof = np.full(len(y), np.nan)
+    for train_idx, val_idx in GroupKFold(n_splits=n_splits).split(X, y, groups):
+        val_cal = val_idx[cal_mask[val_idx]]
+        if len(val_cal) == 0:
+            continue
+        fold_model = xgb.XGBClassifier(**params)
+        fold_model.fit(X.iloc[train_idx], y.iloc[train_idx], sample_weight=w[train_idx])
+        oof[val_cal] = fold_model.predict_proba(X.iloc[val_cal])[:, 1]
 
-        calibrated = CalibratedClassifierCV(
-            base_model,
-            method="sigmoid",
-            cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=random_seed),
-            ensemble=False,
-        )
-        calibrated.fit(X_cal, y_cal)
-
-        logger.info(
-            "Model trained: %d samples (%d tourney for calibration), %d features",
-            len(X), int(tourney_mask.sum()), X.shape[1],
-        )
-    else:
-        # Original behavior: Platt scaling via 5-fold CV
-        calibrated = CalibratedClassifierCV(
-            base_model,
-            method="sigmoid",
-            cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=random_seed),
-        )
-        calibrated.fit(X, y)
-
-        logger.info("Model trained: %d samples, %d features", len(X), X.shape[1])
-
-    return calibrated
+    # Slope-only Platt: calibration rows are mirrored pairs with opposite
+    # labels, so the only honest intercept is 0; fitting one would just
+    # tilt every prediction toward whichever side is listed first.
+    has_oof = cal_mask & ~np.isnan(oof)
+    platt = LogisticRegression(C=1e6, fit_intercept=False)
+    platt.fit(_logit(oof[has_oof]).reshape(-1, 1), y[has_oof])
+    model = PlattCalibratedXGB(base_model, a=platt.coef_[0, 0])
+    logger.info(
+        "Model trained: %d rows, %d calibration rows, Platt slope a=%.3f",
+        len(X), int(has_oof.sum()), model.a,
+    )
+    return model
 
 
-def predict_matchup(model: CalibratedClassifierCV, X: pd.DataFrame) -> float:
+class SeedEnsemble:
+    """Mean of member models' probabilities (members differ only in seed).
+
+    A single XGB seed's subsampling decides close games, so its bracket
+    picks are partly a lottery; averaging seeds removes that variance.
+    """
+
+    def __init__(self, members: list):
+        if not members:
+            raise ValueError("SeedEnsemble needs at least one member")
+        self.members = members
+        self.classes_ = np.array([0, 1])
+
+    def predict_proba(self, X) -> np.ndarray:
+        return np.mean([m.predict_proba(X) for m in self.members], axis=0)
+
+
+def train_seed_ensemble(X, y, seeds, **train_kwargs) -> SeedEnsemble:
+    """train_model once per seed with identical params; average predictions.
+
+    Tune hyperparameters once before calling this -- only the XGB fit's
+    row/column subsampling depends on the seed.
+    """
+    return SeedEnsemble([train_model(X, y, random_seed=s, **train_kwargs) for s in seeds])
+
+
+def predict_matchup(model: PlattCalibratedXGB, X: pd.DataFrame) -> float:
     """Predict P(team A wins) for a single matchup feature vector."""
     proba = model.predict_proba(X)
     return float(proba[0, 1])
 
 
 def save_model(
-    model: CalibratedClassifierCV,
+    model: PlattCalibratedXGB,
     output_dir: str,
     config: dict,
     feature_cols: list[str],

@@ -48,6 +48,27 @@ if str(_ROOT) not in sys.path:
 MANIA_DIR   = _ROOT / "data" / "raw" / "march-machine-learning-2026"
 KAGGLE_DIR  = _ROOT / "data" / "raw" / "kaggle"
 VEGAS_DIR   = _ROOT / "data" / "raw" / "vegas_lines"
+
+def load_params_by_season(text: str) -> dict[int, dict]:
+    """Parse {"by_season": {"2003": {...}, ...}} into {2003: {...}}.
+
+    Raises on a flat params dict: params shared across holdouts were tuned
+    on the seasons being scored (the tuning leak).
+    """
+    import json
+    obj = json.loads(text)
+    if not isinstance(obj, dict) or "by_season" not in obj:
+        raise ValueError(
+            "MM_TUNED_PARAMS_V3 must be {\"by_season\": {season: params}} from "
+            "src.build_stage1_pairwise; a single params dict leaks tuning "
+            "across LOSO holdouts")
+    return {int(k): v for k, v in obj["by_season"].items()}
+
+
+# Stage-1 XGB seeds averaged for LOSO and the final model. One seed's
+# bracket points vary by ~90 pts; see
+# docs/notes/2026-12-14-loso-tuning-calibration-leak.md.
+STAGE1_SEEDS = [42, 43, 44, 45, 46]
 BRACKET_CSV = _ROOT / "data" / "raw" / "bracket_2026.csv"
 OUTPUT_DIR  = _ROOT / "output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -69,7 +90,6 @@ from src.features.late_season import (
     compute_vegas_trend,
 )
 from src.features.coach import compute_coach_features
-from src.features.team_history import compute_team_history_features
 # quality_wins (src/features/quality_wins.py) was tested in a backtest
 # (22 seasons): added 0 R64/R32 signal, dropped F4 accuracy by 9pp. Dropped
 # from the pipeline. Kept as a module for reference / future variants.
@@ -545,15 +565,30 @@ def leave_one_season_out_cv_weighted(
     random_seed: int = 42,
     supplemental_weight: float = 0.25,
     allowed_holdouts: list[int] | None = None,
+    tune_trials: int | None = None,
+    seeds: list[int] | None = None,
+    xgb_params_by_season: dict[int, dict] | None = None,
 ) -> dict:
     """Run LOSO CV using weighted matchup data (tournament + supplemental).
 
     If allowed_holdouts is provided, restrict the iteration to those
     seasons (used by diagnostic gates for cheap subsets); training on
     each iteration still uses ALL non-holdout seasons.
+
+    If tune_trials is set, hyperparameters are tuned per holdout on the
+    training seasons only (nested LOSO) and xgb_params is ignored.
+    Calibration folds are grouped by season either way.
+
+    xgb_params_by_season maps holdout season -> params tuned without it
+    (as returned in "tuned_params_by_season"); it overrides xgb_params and
+    is the leak-free fast path for reruns and ablations.
+
+    If seeds is set, each holdout fits one model per seed with the same
+    (once-tuned) params and predicts with their average; otherwise one
+    model with random_seed. Tuning always uses random_seed.
     """
     from sklearn.metrics import log_loss as sklearn_log_loss, roc_auc_score
-    from src.models.train import train_model
+    from src.models.train import train_seed_ensemble
 
     seasons = sorted(tourney_results["Season"].unique())
     seasons = [s for s in seasons if s >= 2003]
@@ -561,6 +596,7 @@ def leave_one_season_out_cv_weighted(
         seasons = [s for s in seasons if s in set(allowed_holdouts)]
 
     results = []
+    tuned_params_by_season = {}
 
     for holdout in seasons:
         train_tourney = tourney_results[tourney_results["Season"] != holdout]
@@ -576,10 +612,11 @@ def leave_one_season_out_cv_weighted(
 
         # Weighted training data
         train_reg = regular_results[regular_results["Season"] != holdout]
-        X_train, y_train, w_train = build_weighted_matchup_data(
+        X_train, y_train, w_train, s_train = build_weighted_matchup_data(
             feature_matrix, train_tourney, train_reg, feature_cols,
             top_n_team_ids=train_top_ids,
             supplemental_weight=supplemental_weight,
+            return_seasons=True,
         )
 
         # Test data: tournament only (no weights needed for evaluation)
@@ -595,9 +632,20 @@ def leave_one_season_out_cv_weighted(
         X_train = X_train.fillna(medians)
         X_test = X_test.fillna(medians)
 
-        model = train_model(
-            X_train, y_train, random_seed=random_seed,
-            xgb_params=xgb_params, sample_weight=w_train,
+        holdout_params = xgb_params
+        if xgb_params_by_season is not None:
+            holdout_params = xgb_params_by_season[int(holdout)]
+        if tune_trials:
+            from src.models.tuning import tune_hyperparameters
+            holdout_params = tune_hyperparameters(
+                X_train, y_train, n_trials=tune_trials, random_seed=random_seed,
+                sample_weight=w_train, groups=s_train,
+            )
+            tuned_params_by_season[int(holdout)] = holdout_params
+
+        model = train_seed_ensemble(
+            X_train, y_train, seeds=seeds or [random_seed],
+            xgb_params=holdout_params, sample_weight=w_train, groups=s_train,
         )
         y_prob = model.predict_proba(X_test)[:, 1]
 
@@ -654,6 +702,7 @@ def leave_one_season_out_cv_weighted(
         "mean_brier_score": float(results_df["brier_score"].mean()),
         "mean_accuracy": float(results_df["accuracy"].mean()),
         "mean_auc": float(results_df["auc"].mean()),
+        "tuned_params_by_season": tuned_params_by_season,
     }
 
 
@@ -840,22 +889,8 @@ def prepare_loso_inputs() -> dict:
         new_feature_names.extend(coach_feat_names)
         print(f"  Coach features: {len(coach_df):,} team-seasons")
 
-    # Team-program tournament-history features (cross-season, team-keyed).
-    # Spec: docs/superpowers/specs/2026-05-09-team-seed-residual-design.md
-    th_df = compute_team_history_features(
-        tournament_field=feature_matrix[["Season", "TeamID"]].drop_duplicates(),
-        tourney_results=data["tourney"],
-        seeds=data["seeds"],
-        window_years=10,
-    )
-    if not th_df.empty:
-        feature_matrix = feature_matrix.merge(
-            th_df, on=["TeamID", "Season"], how="left",
-        )
-        th_feat_names = ["team_seed_residual_mean_10yr",
-                         "team_seed_residual_ewma_hl2"]
-        new_feature_names.extend(th_feat_names)
-        print(f"  Team history features: {len(th_df):,} team-seasons")
+    # team_seed_residual_* (src/features/team_history.py) was tried and
+    # rejected 2026-05-09 (-84 brkt pts); see docs/history.md.
 
     # quality_wins block removed: 22-season backtest showed -93 bracket pts vs
     # the v3+coach baseline, with F4 accuracy dropping 9pp. Signal already
@@ -897,10 +932,11 @@ def prepare_loso_inputs() -> dict:
     for ids in top_80_by_season.values():
         all_top_80 |= ids
 
-    X_all, y_all, weights_all = build_weighted_matchup_data(
+    X_all, y_all, weights_all, seasons_all = build_weighted_matchup_data(
         feature_matrix, tourney_filtered, data["reg_season"], feature_cols,
         top_n_team_ids=all_top_80,
         supplemental_weight=0.25,
+        return_seasons=True,
     )
 
     # Drop columns with > 30% NaN. X_all has expanded matchup columns
@@ -944,6 +980,7 @@ def prepare_loso_inputs() -> dict:
         "_X_all": X_all,
         "_y_all": y_all,
         "_weights_all": weights_all,
+        "_seasons_all": seasons_all,
     }
 
 
@@ -974,6 +1011,7 @@ def main():
     X_all = inputs["_X_all"]
     y_all = inputs["_y_all"]
     weights_all = inputs["_weights_all"]
+    seasons_all = inputs["_seasons_all"]
 
     # -- Step 6: LOSO CV with default params (weighted) --------------------
     print("\n" + "=" * 70)
@@ -1006,39 +1044,32 @@ def main():
         print(f"  Mean Accuracy  : {cv_default['mean_accuracy']:.3f}")
         print(f"  Mean AUC       : {cv_default['mean_auc']:.4f}")
 
-    # -- Step 7: Optuna hyperparameter tuning ------------------------------
-    print("\n" + "=" * 70)
-    print("STEP 7 -- Optuna hyperparameter tuning (30 trials)")
-    print("=" * 70)
-
+    # -- Step 7: LOSO with nested hyperparameter tuning --------------------
+    # Hyperparameters for holdout S are tuned on the other seasons only;
+    # tuning once on all seasons would let every holdout pick its own
+    # params. MM_TUNED_PARAMS_V3 (JSON) is the fast path for reruns and
+    # ablations: per-holdout params from a previous nested run, in
+    # load_params_by_season's format; a single shared params dict is
+    # refused because it would have been tuned on the evaluated seasons.
     import os
-    if os.environ.get("MM_TUNED_PARAMS_V3"):
-        import json as _json
-        best_params = _json.loads(os.environ["MM_TUNED_PARAMS_V3"])
-        print(f"  Using cached tuned params from env (skipping Optuna): {best_params}")
-    else:
-        from src.models.tuning import tune_hyperparameters
-        best_params = tune_hyperparameters(X_all, y_all, n_trials=30, random_seed=42)
-        print(f"  Best params: {best_params}")
-        # Persist tuned params so downstream tools (ablation driver, etc.)
-        # can reuse them via MM_TUNED_PARAMS_V3 without re-running Optuna.
-        # Not suffixed: shared input across ablations, not a per-run output.
-        import json as _json
-        _params_path = "output/v4_tuned_params.json"
-        with open(_params_path, "w") as _f:
-            _json.dump(best_params, _f, indent=2)
-        print(f"  Saved tuned params to {_params_path}")
-
-    # -- Step 8: Re-evaluate with tuned params (weighted) ------------------
+    import json as _json
+    params_by_season = (load_params_by_season(os.environ["MM_TUNED_PARAMS_V3"])
+                        if os.environ.get("MM_TUNED_PARAMS_V3") else None)
     print("\n" + "=" * 70)
-    print("STEP 8 -- Leave-one-season-out CV (tuned params, weighted)")
+    if params_by_season:
+        print("STEP 7 -- LOSO CV (per-holdout params from MM_TUNED_PARAMS_V3)")
+    else:
+        print("STEP 7 -- LOSO CV with nested Optuna tuning (30 trials per holdout)")
     print("=" * 70)
 
     cv_tuned = leave_one_season_out_cv_weighted(
         fm_filled, tourney_filtered, data["reg_season"], feature_cols,
         top_n_team_ids_by_season=top_80_by_season,
-        xgb_params=best_params, random_seed=42,
+        random_seed=42,
         supplemental_weight=0.25,
+        tune_trials=None if params_by_season else 30,
+        seeds=STAGE1_SEEDS,
+        xgb_params_by_season=params_by_season,
     )
     cv_path = apply_output_suffix("output/cv_per_season_v3.csv", _output_suffix)
     cv_tuned["per_season"].to_csv(cv_path, index=False)
@@ -1060,39 +1091,34 @@ def main():
         f"{cv_tuned['mean_auc']:>7.4f}"
     )
 
-    # -- Model comparison --------------------------------------------------
+    # -- Step 8: Hyperparameters for the forward-prediction model ----------
+    # Tuning on all historical seasons is legitimate here: the prediction
+    # season is not among them.
     print("\n" + "=" * 70)
-    print("MODEL COMPARISON: v2 (enhanced + Vegas) vs v3 (+ late-season, weighted)")
+    print("STEP 8 -- Hyperparameters for the final model")
     print("=" * 70)
-
-    # The baseline from enhanced_model_v2.py
-    baseline_v2_ll = 0.4560
-    baseline_v2_acc = 0.735
-    new_ll = cv_tuned["mean_log_loss"]
-    new_acc = cv_tuned["mean_accuracy"]
-
-    print(f"\n  {'Metric':<20}  {'v2 (+Vegas)':>14}  {'v3 (+late,wt)':>14}  {'Delta':>10}")
-    print(f"  {'-'*63}")
-    print(f"  {'Log Loss':<20}  {baseline_v2_ll:>14.4f}  {new_ll:>14.4f}  {new_ll - baseline_v2_ll:>+10.4f}")
-    print(f"  {'Accuracy':<20}  {baseline_v2_acc:>14.3f}  {new_acc:>14.3f}  {new_acc - baseline_v2_acc:>+10.3f}")
-    print(f"  {'Brier Score':<20}  {'N/A':>14}  {cv_tuned['mean_brier_score']:>14.4f}")
-    print(f"  {'AUC':<20}  {'N/A':>14}  {cv_tuned['mean_auc']:>14.4f}")
-
-    if new_ll < baseline_v2_ll:
-        pct = (baseline_v2_ll - new_ll) / baseline_v2_ll * 100
-        print(f"\n  >>> v3 model improves log loss by {pct:.1f}% over v2 <<<")
-    else:
-        print(f"\n  Note: Log loss did not improve (v2 {baseline_v2_ll:.4f} vs v3 {new_ll:.4f})")
+    from src.models.tuning import tune_hyperparameters
+    best_params = tune_hyperparameters(
+        X_all, y_all, n_trials=30, random_seed=42,
+        sample_weight=weights_all, groups=seasons_all,
+    )
+    # All-season params for the forward model only -- never reuse them
+    # for LOSO (every holdout helped choose them).
+    _params_path = apply_output_suffix("output/v4_final_model_params.json", _output_suffix)
+    with open(_params_path, "w") as _f:
+        _json.dump(best_params, _f, indent=2)
+    print(f"  Saved tuned params to {_params_path}")
+    print(f"  Final-model params: {best_params}")
 
     # -- Step 9: Train final model (with weights) -------------------------
     print("\n" + "=" * 70)
     print("STEP 9 -- Training final model on all historical data (weighted)")
     print("=" * 70)
 
-    from src.models.train import train_model
-    final_model = train_model(
-        X_all, y_all, random_seed=42, xgb_params=best_params,
-        sample_weight=weights_all,
+    from src.models.train import train_seed_ensemble
+    final_model = train_seed_ensemble(
+        X_all, y_all, seeds=STAGE1_SEEDS, xgb_params=best_params,
+        sample_weight=weights_all, groups=seasons_all,
     )
     print("  Final model trained successfully (with sample weights).")
 
@@ -1325,8 +1351,8 @@ def main():
     print("FINAL SUMMARY")
     print("=" * 70)
     print(f"\n  Enhanced Model v3 Performance (LOSO CV, weighted):")
-    print(f"    Log Loss  : {cv_tuned['mean_log_loss']:.4f}  (v2 baseline: {baseline_v2_ll:.4f})")
-    print(f"    Accuracy  : {cv_tuned['mean_accuracy']:.3f}  (v2 baseline: {baseline_v2_acc:.3f})")
+    print(f"    Log Loss  : {cv_tuned['mean_log_loss']:.4f}")
+    print(f"    Accuracy  : {cv_tuned['mean_accuracy']:.3f}")
     print(f"    Brier     : {cv_tuned['mean_brier_score']:.4f}")
     print(f"    AUC       : {cv_tuned['mean_auc']:.4f}")
     # Reconstruct summary locals from inputs (these were locals of the old

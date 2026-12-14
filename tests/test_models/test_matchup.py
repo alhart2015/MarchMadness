@@ -68,3 +68,31 @@ def test_weighted_matchup_data_has_weights(feature_matrix, tourney_results):
     assert np.any(w == 1.0)
     assert np.any(w == 0.25)
     assert len(X) == len(y) == len(w)
+
+
+def test_return_seasons_tags_every_row_with_its_game_season():
+    """Season tags (used for season-grouped CV) must align row-for-row,
+    including when a game is skipped for missing features."""
+    import numpy as np
+
+    fm = pd.DataFrame({
+        "TeamID": [1, 2, 1, 2, 3],
+        "Season": [2022, 2022, 2023, 2023, 2023],
+        "adj_em": [5.0, 1.0, 6.0, 2.0, 0.0],
+    })
+    games = pd.DataFrame({
+        "Season": [2022, 2023, 2023, 2023],
+        "WTeamID": [1, 2, 9, 3],   # team 9 has no features -> skipped
+        "LTeamID": [2, 1, 1, 1],
+        "DayNum": [100, 100, 100, 100],
+    })
+    X, y, seasons = build_matchup_data(fm, games, ["adj_em"], return_seasons=True)
+    assert list(seasons) == [2022, 2022, 2023, 2023, 2023, 2023]
+    assert len(X) == len(y) == len(seasons)
+
+    X_w, y_w, w, s_w = build_weighted_matchup_data(
+        fm, games.iloc[:2], games.iloc[3:], ["adj_em"],
+        top_n_team_ids={1, 2, 3}, return_seasons=True,
+    )
+    assert list(s_w) == [2022, 2022, 2023, 2023, 2023, 2023]
+    np.testing.assert_array_equal(w, [1, 1, 1, 1, 0.25, 0.25])
