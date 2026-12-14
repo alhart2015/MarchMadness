@@ -23,14 +23,15 @@ MASSEY_SYSTEMS = ["POM", "SAG", "MOR", "WOL", "DOL", "COL", "RPI"]
 TOURNAMENT_START_DAYNUM = 134
 
 
-def load_raw_data(config: dict | None = None) -> dict:
+def load_raw_data() -> dict:
     """Load every raw table the stage-1 features need.
 
     Keys: reg_season, tourney, seeds, teams, conferences, spellings,
     massey (target systems, latest snapshot per season), kenpom,
-    conf_tourney, team_coaches.
+    conf_tourney, team_coaches. Every loader in this module reads paths
+    from the repo's config.yaml, so one file decides which data is used.
     """
-    mania = data_path("mania_dir", config)
+    mania = data_path("mania_dir")
     data = {
         "reg_season": pd.read_csv(mania / "MRegularSeasonDetailedResults.csv"),
         "tourney": pd.read_csv(mania / "MNCAATourneyDetailedResults.csv"),
@@ -48,7 +49,7 @@ def load_raw_data(config: dict | None = None) -> dict:
     massey = massey.merge(max_days, on="Season")
     data["massey"] = massey[massey["RankingDayNum"] == massey["MaxDay"]].drop(columns=["MaxDay"])
 
-    data["kenpom"] = pd.read_csv(data_path("kenpom_csv", config))
+    data["kenpom"] = pd.read_csv(data_path("kenpom_csv"))
     data["conf_tourney"] = pd.read_csv(mania / "MConferenceTourneyGames.csv")
     data["team_coaches"] = pd.read_csv(mania / "MTeamCoaches.csv")
     return data
