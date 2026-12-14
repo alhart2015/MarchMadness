@@ -133,11 +133,15 @@ def expected_round_for_pair(
     season: int,
     team_a: int,
     team_b: int,
-    slots_csv: str = "data/raw/march-machine-learning-2026/MNCAATourneySlots.csv",
-    seeds_csv: str = "data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv",
+    slots_csv: str | None = None,
+    seeds_csv: str | None = None,
 ) -> Optional[int]:
-    """Return 1..6 (R64..Champ) or None if either team is missing in seeds."""
-    lookup = _cached_lookup(slots_csv, seeds_csv)
+    """Return 1..6 (R64..Champ) or None if either team is missing in seeds.
+    CSVs default to the Mania bundle in config.yaml."""
+    from src.config import data_path
+    mania = data_path("mania_dir")
+    lookup = _cached_lookup(str(slots_csv or mania / "MNCAATourneySlots.csv"),
+                            str(seeds_csv or mania / "MNCAATourneySeeds.csv"))
     if season not in lookup:
         return None
     team_seed = lookup[season]["team_seed"]

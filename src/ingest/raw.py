@@ -1,8 +1,7 @@
 """Load the raw inputs the stage-1 model is built from.
 
 Kaggle March Mania bundle, KenPom/Barttorvik season aggregates, and
-Prediction Tracker Vegas lines. Paths are fixed to the 2026 bundle for
-now; routing them through load_config() is issue #44.
+Prediction Tracker Vegas lines, from the paths in config.yaml.
 """
 from __future__ import annotations
 
@@ -13,12 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 
-logger = logging.getLogger(__name__)
+from src.config import data_path
 
-ROOT = Path(__file__).resolve().parents[2]
-MANIA_DIR = ROOT / "data" / "raw" / "march-machine-learning-2026"
-KAGGLE_DIR = ROOT / "data" / "raw" / "kaggle"
-VEGAS_DIR = ROOT / "data" / "raw" / "vegas_lines"
+logger = logging.getLogger(__name__)
 
 MASSEY_SYSTEMS = ["POM", "SAG", "MOR", "WOL", "DOL", "COL", "RPI"]
 
@@ -27,33 +23,34 @@ MASSEY_SYSTEMS = ["POM", "SAG", "MOR", "WOL", "DOL", "COL", "RPI"]
 TOURNAMENT_START_DAYNUM = 134
 
 
-def load_raw_data() -> dict:
+def load_raw_data(config: dict | None = None) -> dict:
     """Load every raw table the stage-1 features need.
 
     Keys: reg_season, tourney, seeds, teams, conferences, spellings,
     massey (target systems, latest snapshot per season), kenpom,
     conf_tourney, team_coaches.
     """
+    mania = data_path("mania_dir", config)
     data = {
-        "reg_season": pd.read_csv(MANIA_DIR / "MRegularSeasonDetailedResults.csv"),
-        "tourney": pd.read_csv(MANIA_DIR / "MNCAATourneyDetailedResults.csv"),
-        "seeds": pd.read_csv(MANIA_DIR / "MNCAATourneySeeds.csv"),
-        "teams": pd.read_csv(MANIA_DIR / "MTeams.csv"),
-        "conferences": pd.read_csv(MANIA_DIR / "MTeamConferences.csv"),
-        "spellings": pd.read_csv(MANIA_DIR / "MTeamSpellings.csv", encoding="latin-1"),
+        "reg_season": pd.read_csv(mania / "MRegularSeasonDetailedResults.csv"),
+        "tourney": pd.read_csv(mania / "MNCAATourneyDetailedResults.csv"),
+        "seeds": pd.read_csv(mania / "MNCAATourneySeeds.csv"),
+        "teams": pd.read_csv(mania / "MTeams.csv"),
+        "conferences": pd.read_csv(mania / "MTeamConferences.csv"),
+        "spellings": pd.read_csv(mania / "MTeamSpellings.csv", encoding="latin-1"),
     }
 
     chunks = [c[c["SystemName"].isin(MASSEY_SYSTEMS)]
-              for c in pd.read_csv(MANIA_DIR / "MMasseyOrdinals.csv", chunksize=500_000)]
+              for c in pd.read_csv(mania / "MMasseyOrdinals.csv", chunksize=500_000)]
     massey = pd.concat(chunks, ignore_index=True)
     max_days = massey.groupby("Season")["RankingDayNum"].max().reset_index()
     max_days.columns = ["Season", "MaxDay"]
     massey = massey.merge(max_days, on="Season")
     data["massey"] = massey[massey["RankingDayNum"] == massey["MaxDay"]].drop(columns=["MaxDay"])
 
-    data["kenpom"] = pd.read_csv(KAGGLE_DIR / "KenPom Barttorvik.csv")
-    data["conf_tourney"] = pd.read_csv(MANIA_DIR / "MConferenceTourneyGames.csv")
-    data["team_coaches"] = pd.read_csv(MANIA_DIR / "MTeamCoaches.csv")
+    data["kenpom"] = pd.read_csv(data_path("kenpom_csv", config))
+    data["conf_tourney"] = pd.read_csv(mania / "MConferenceTourneyGames.csv")
+    data["team_coaches"] = pd.read_csv(mania / "MTeamCoaches.csv")
     return data
 
 
@@ -66,9 +63,10 @@ def vegas_file_to_season(filename: str) -> int:
     return 2000 + int(match.group(1)) + 1
 
 
-def load_vegas_lines(vegas_dir: Path = VEGAS_DIR) -> pd.DataFrame:
+def load_vegas_lines(vegas_dir: Path | None = None) -> pd.DataFrame:
     """All Vegas line files as one frame: season, date, home, road, hscore,
     rscore, line, neutral. Rows without a numeric line are dropped."""
+    vegas_dir = vegas_dir or data_path("vegas_dir")
     frames = []
     for fpath in sorted(vegas_dir.glob("ncaabb*.csv")):
         season = vegas_file_to_season(fpath.name)
@@ -120,7 +118,7 @@ def filter_vegas_to_pre_tournament(
     regular-season rows.
     """
     if seasons_csv_path is None:
-        seasons_csv_path = MANIA_DIR / "MSeasons.csv"
+        seasons_csv_path = data_path("mania_dir") / "MSeasons.csv"
     if vegas_df.empty:
         return vegas_df.copy()
 

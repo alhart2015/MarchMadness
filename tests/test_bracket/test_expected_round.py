@@ -1,5 +1,7 @@
 """Tests for src.bracket.expected_round."""
 import pandas as pd
+
+from src.config import data_path
 import pytest
 
 from src.bracket.expected_round import (
@@ -10,7 +12,7 @@ from src.bracket.expected_round import (
 
 @pytest.fixture(scope="module")
 def seeds_df():
-    return pd.read_csv("data/raw/march-machine-learning-2026/MNCAATourneySeeds.csv")
+    return pd.read_csv(data_path("mania_dir") / "MNCAATourneySeeds.csv")
 
 
 def test_strip_play_in_suffix():
