@@ -58,6 +58,7 @@ calibration, hyperparameters tuned inside each LOSO holdout, five seeds
 | Output (force-added) | Producer | Runtime |
 |---|---|---|
 | `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~25 min |
+| `output/v4_loso_params_by_season.json` (per-holdout tuned params; `MM_TUNED_PARAMS_V3` for leak-free ablations) | same run | -- |
 | `output/pairwise_v8.csv` (stage-2 experiment baseline) | `python -m src.train_stage2` | ~10 s |
 
 There is no forward-prediction (prediction-year bracket) path on the
