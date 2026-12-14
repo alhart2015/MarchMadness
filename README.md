@@ -1,104 +1,67 @@
-# March Madness Bracket Prediction Model
+# March Madness Bracket Prediction
 
-A machine learning system that predicts NCAA tournament outcomes using team efficiency ratings, historical performance, and Vegas betting lines. Generates optimized bracket picks via Monte Carlo simulation.
+Predicts NCAA men's tournament games as pairwise win probabilities, then
+turns them into bracket picks and Kaggle March Machine Learning Mania
+submissions.
 
-**2026 Model Performance (Leave-One-Season-Out CV, 22 seasons):**
+## Model
 
-| Metric | Value |
-|--------|-------|
-| Log Loss | **0.456** |
-| Accuracy | **79.0%** |
-| Brier Score | 0.148 |
-| AUC | 0.870 |
+Three layers, each evaluated with leave-one-season-out (LOSO) cross
+validation over 22 tournaments (2003-2025, no 2020):
 
-## How It Works
+1. **Stage 1 ("v4")** -- XGBoost on symmetric matchup pairs over 67
+   team-season features: custom opponent-adjusted efficiency, four
+   factors, rolling and late-season form, Massey ordinals,
+   KenPom/Barttorvik aggregates, coach history, and pre-tournament Vegas
+   aggregates.
+2. **Stage 2 ("v8")** -- a small XGBoost corrector trained on stage-1
+   probabilities plus seeds, averaged over 30 random seeds.
+3. **v13 blend** -- uses stage 2 only on toss-up games
+   (`max(p, 1-p) < 0.55`, 60/40 with stage 1); stage 1 everywhere else.
 
-### Data Sources
-- **Kaggle March Machine Learning Mania** — 124,529 game-level box scores (2003-2026), tournament results, seeds, and 197 ranking systems via Massey Ordinals
-- **KenPom/Barttorvik** — season-level adjusted efficiency ratings, four factors, talent, experience, strength of schedule
-- **The Prediction Tracker** — 95,319 games of Vegas closing point spreads (2003-2026)
+## Performance (honest, post leak fix)
 
-### Features (52 total)
-- **Custom adjusted efficiency ratings** — iterative opponent-adjusted offensive/defensive efficiency with recency weighting, computed from raw box scores
-- **Four factors** — eFG%, turnover rate, offensive rebound rate, free throw rate (offense and defense)
-- **Rolling form** — 30-day efficiency, last-10 win%, scoring momentum
-- **Massey Ordinals ensemble** — ranks from 7 top systems (KenPom, Sagarin, Massey, Wolfe, Dolphin, Colley, RPI) plus composite
-- **KenPom/Barttorvik aggregates** — KADJ EM, BARTHAG, talent rating, experience, elite SOS
-- **Vegas features** — average spread, power rating, against-the-spread %, consistency
+| Frame | Bracket pts (22 seasons) | Tourney log loss |
+|---|---|---|
+| Vegas closing lines | -- | 0.545 |
+| Stage 1 (v4) | 1955 | 0.559 |
+| Stage 2 (v8, single seed) | 1983 | 0.553 |
+| **v13 (production)** | **2134** | -- |
 
-### Model
-XGBoost binary classifier with Platt scaling calibration. Trained on symmetric matchup pairs (feature differences between teams). Hyperparameters tuned via Optuna with leave-one-season-out cross-validation.
+Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
+Differences under ~35 points are seed noise.
 
-### Bracket Generation
-Monte Carlo simulation (10,000 iterations) with pre-computed pairwise win probabilities for all 2,016 possible matchups. Supports chalk (highest probability) and expected value (maximize points) bracket selection strategies.
+Earlier versions of this README reported log loss 0.456 / 79% accuracy.
+Those numbers came from Vegas features that included tournament games
+(a leak, fixed May 2026); see `docs/history.md`.
 
-## Project Structure
-
-```
-src/
-  enhanced_model.py       # Core model with game-level features
-  enhanced_model_v2.py    # + Vegas lines integration
-  generate_bracket_real.py # Bracket generation with actual 2026 bracket
-  kaggle_submission.py    # Kaggle competition submission generator
-  pool_optimizer.py       # Alternative pool format optimizer
-  run_pipeline.py         # End-to-end training pipeline
-  ingest/                 # Data loading (Kaggle, cbbd API, Massey, Vegas)
-  features/               # Feature engineering (efficiency, four factors, feature matrix)
-  models/                 # XGBoost training, evaluation, Optuna tuning
-  bracket/                # Monte Carlo simulator, strategies, output
-tests/                    # 54 unit + integration tests
-output/
-  bracket.html            # Interactive bracket viewer (open in browser)
-  bracket_2026.csv        # Team advancement probabilities
-  submission_stage2.csv   # Kaggle competition submission
-```
-
-## Quick Start
+## Setup
 
 ```bash
-# Install
-pip install -e ".[dev]"
-
-# Run the full pipeline (train + evaluate + generate bracket)
-python src/enhanced_model_v2.py
-
-# Generate Kaggle submission
-python src/kaggle_submission.py
-
-# Optimize alternative pool picks
-python src/pool_optimizer.py
-
-# Run tests
-pytest tests/ -v
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-lock.txt -e .
+tar -xzf data/training_data.tar.gz -C data/raw/
+.venv/Scripts/python -m pytest          # ~50 s; add -m slow for full-data tests
 ```
 
-## Interactive Bracket Viewer
+## Pipeline
 
-Open `output/bracket.html` in a browser for a full interactive bracket with:
-- Win probabilities for every matchup
-- Click to override model picks with your own
-- Color-coded picks (blue = model, green = your override, orange = upset)
-- Copy button for easy transcription
-- Hover tooltips with advancement probabilities
+```bash
+# Stage 1 LOSO (~3 h+). The writer appends: delete the old file first.
+MM_PAIRWISE_OUT=output/pairwise_v4.csv MM_SKIP_DEFAULT_LOSO=1 python -u src/enhanced_model_v3.py
+python -m src.train_stage2                                     # v8
+python -m src.train_stage2_v10 --features v8 --hparams v8 \
+    --seeds $(seq -s, 42 71) --pairwise-out output/pairwise_v8_ens30.csv
+python -m src.score_v13_blend                                  # v13
+```
 
-## Model Evolution
+Forward prediction for a new tournament is not yet wired to v13; see
+`TODO.md`.
 
-| Version | Features | Log Loss | Accuracy | Key Addition |
-|---------|----------|----------|----------|-------------|
-| v1 | 34 | 0.570 | 70.5% | KenPom/Barttorvik season aggregates |
-| v2 | 46 | 0.558 | 71.5% | + game-level box scores, rolling efficiency, Massey Ordinals |
-| v3 | 52 | **0.456** | **79.0%** | + Vegas closing lines (18% log loss reduction) |
+## Layout
 
-## 2026 Predictions
-
-**Championship probabilities:**
-
-| Seed | Team | Champ% |
-|------|------|--------|
-| 2 | Iowa St. | 15.9% |
-| 1 | Arizona | 14.4% |
-| 1 | Duke | 14.4% |
-| 2 | Purdue | 10.8% |
-| 2 | Houston | 9.3% |
-
-Key insight: Duke has the easiest path to the Final Four but is an underdog in championship matchups against Iowa St. (31%), Arizona (39%), and Purdue (43%) — likely due to being the least experienced team in the field (rank 363/363).
+- `src/ingest/`, `src/features/`, `src/models/`, `src/bracket/` -- core library
+- `src/enhanced_model_v3.py`, `src/train_stage2*.py`, `src/score_v13_blend.py` -- production pipeline
+- `src/` (other top-level scripts) -- mostly one-off experiment drivers
+- `docs/history.md` -- experiment log; `docs/notes/` -- findings; `docs/superpowers/` -- specs and plans
+- `TODO.md` -- open work; `CLAUDE.md` -- rules for coding agents

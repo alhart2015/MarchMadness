@@ -15,7 +15,7 @@ If uniform Massey FAILS -> the W/L-vs-margin distinction is what
 makes Colley unique vs the v4 stack; full-season Massey margin info
 is too redundant with adj_em / kenpom / clean vegas_avg_margin.
 
-NOTE: clause 1 is INTENTIONALLY skipped here. Per TODO.md "What's NOT
+NOTE: clause 1 is INTENTIONALLY skipped here. Per docs/history.md "What's NOT
 contaminated", intra-season correlations are leak-invariant -- uniform
 Massey would still fail clause 1 on the clean baseline (corr 0.957 vs
 adj_em). This script is a diagnostic, not a gate.
