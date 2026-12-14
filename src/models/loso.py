@@ -14,6 +14,8 @@ src/models/stage1.py.
 """
 from __future__ import annotations
 
+import os
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -120,25 +122,79 @@ def _season_metrics(fit: SeasonFit) -> dict:
     }
 
 
+def _run_holdout(fs: FeatureSet, model, holdout, supplemental_weight):
+    """(pairwise frame, metrics, params the model tuned) for one holdout,
+    or None if it has no games."""
+    fit = train_one_season(fs, model, holdout, supplemental_weight)
+    if fit is None:
+        return None
+    games = fs.tourney[fs.tourney["Season"] == holdout]
+    field = set(games["WTeamID"]) | set(games["LTeamID"])
+    tuned = getattr(model, "tuned_params_", {}).get(int(holdout))
+    return predict_field(fs, fit.model, fit.medians, holdout, field), _season_metrics(fit), tuned
+
+
+# Worker state for parallel runs: the FeatureSet is sent once per process.
+_WORKER_FS = None
+
+
+def _init_worker(fs: FeatureSet) -> None:
+    global _WORKER_FS
+    _WORKER_FS = fs
+
+
+def _run_holdout_in_worker(model, holdout, supplemental_weight):
+    return _run_holdout(_WORKER_FS, model, holdout, supplemental_weight)
+
+
+def default_n_jobs(n_holdouts: int, threads_per_job: int = 2) -> int:
+    """One process per holdout, threads_per_job cores each, capped by the machine."""
+    return max(1, min(n_holdouts, (os.cpu_count() or 2) // threads_per_job))
+
+
 def run_loso(fs: FeatureSet, model, holdouts=None,
              supplemental_weight: float = SUPPLEMENTAL_WEIGHT,
-             verbose: bool = True) -> LosoResult:
-    """LOSO over every tournament season >= 2003 (or just `holdouts`)."""
+             verbose: bool = True, n_jobs: int = 1) -> LosoResult:
+    """LOSO over every tournament season >= 2003 (or just `holdouts`).
+
+    n_jobs > 1 runs holdouts in parallel processes (holdouts are
+    independent); the model controls its own threads (Stage1XGB.n_threads),
+    so results do not depend on n_jobs. Params a model tunes
+    (model.tuned_params_) are collected back into `model`.
+    """
     seasons = [s for s in sorted(fs.tourney["Season"].unique()) if s >= FIRST_LOSO_SEASON]
     if holdouts is not None:
         seasons = [s for s in seasons if s in set(holdouts)]
 
+    if n_jobs > 1:
+        with ProcessPoolExecutor(max_workers=min(n_jobs, len(seasons)),
+                                 initializer=_init_worker,
+                                 initargs=(fs,)) as pool:
+            futures = [pool.submit(_run_holdout_in_worker, model, h, supplemental_weight)
+                       for h in seasons]
+            outputs = []
+            for h, f in zip(seasons, futures):
+                outputs.append(f.result())
+                if verbose and outputs[-1] is not None:
+                    m = outputs[-1][1]
+                    print(f"[loso] {h}: log loss {m['log_loss']:.4f}, acc {m['accuracy']:.3f}",
+                          flush=True)
+    else:
+        outputs = []
+        for h in seasons:
+            outputs.append(_run_holdout(fs, model, h, supplemental_weight))
+            if verbose and outputs[-1] is not None:
+                m = outputs[-1][1]
+                print(f"[loso] {h}: log loss {m['log_loss']:.4f}, acc {m['accuracy']:.3f}",
+                      flush=True)
+
     frames, metrics = [], []
-    for holdout in seasons:
-        fit = train_one_season(fs, model, holdout, supplemental_weight)
-        if fit is None:
+    for h, out in zip(seasons, outputs):
+        if out is None:
             continue
-        games = fs.tourney[fs.tourney["Season"] == holdout]
-        field = set(games["WTeamID"]) | set(games["LTeamID"])
-        frames.append(predict_field(fs, fit.model, fit.medians, holdout, field))
-        metrics.append(_season_metrics(fit))
-        if verbose:
-            m = metrics[-1]
-            print(f"[loso] {holdout}: log loss {m['log_loss']:.4f}, acc {m['accuracy']:.3f}",
-                  flush=True)
+        frame, m, tuned = out
+        frames.append(frame)
+        metrics.append(m)
+        if tuned is not None and hasattr(model, "tuned_params_"):
+            model.tuned_params_[int(h)] = tuned
     return LosoResult(pd.concat(frames, ignore_index=True), pd.DataFrame(metrics))

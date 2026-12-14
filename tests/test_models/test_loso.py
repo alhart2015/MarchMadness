@@ -98,7 +98,28 @@ def test_stage1xgb_uses_each_holdouts_own_params(monkeypatch):
                         lambda X, y, seeds, xgb_params, **kw: seen.append(xgb_params) or SpyModel())
     params = {s: {"max_depth": s - 2000} for s in SEASONS}
     run_loso(_feature_set(), Stage1XGB(params_by_season=params), verbose=False)
-    assert seen == [params[s] for s in SEASONS]
+    assert seen == [{**params[s], "n_jobs": 2} for s in SEASONS]
+
+
+def test_stage1xgb_pins_threads_for_tuning_and_fitting(monkeypatch):
+    import src.models.stage1 as stage1
+
+    tune_jobs, fit_params = [], []
+    monkeypatch.setattr(stage1, "tune_hyperparameters",
+                        lambda *a, n_jobs, **kw: tune_jobs.append(n_jobs) or {"max_depth": 3})
+    monkeypatch.setattr(stage1, "train_seed_ensemble",
+                        lambda X, y, seeds, xgb_params, **kw: fit_params.append(xgb_params) or SpyModel())
+    run_loso(_feature_set(), Stage1XGB(tune_trials=2, n_threads=3), holdouts=[2004], verbose=False)
+    assert tune_jobs == [3]
+    assert fit_params == [{"max_depth": 3, "n_jobs": 3}]
+
+
+def test_run_loso_leaves_xgboost_global_config_alone():
+    import xgboost
+
+    before = xgboost.get_config()
+    run_loso(_feature_set(), SpyModel(), verbose=False)
+    assert xgboost.get_config() == before
 
 
 def test_without_drops_features_and_rejects_unknown():
@@ -107,3 +128,26 @@ def test_without_drops_features_and_rejects_unknown():
     assert fs.feature_cols == ["f", "g"]  # original untouched
     with pytest.raises(ValueError, match="not stage-1 features"):
         fs.without(["nope"])
+
+
+class FakeTuner(SpyModel):
+    """Picklable model that 'tunes' a per-holdout param, like Stage1XGB."""
+
+    def __init__(self):
+        super().__init__()
+        self.tuned_params_ = {}
+
+    def fit(self, X, y, sample_weight, groups, holdout):
+        self.tuned_params_[int(holdout)] = {"n_train_rows": len(X)}
+        return self
+
+
+def test_parallel_matches_serial_and_collects_tuned_params():
+    fs = _feature_set()
+    serial_model, parallel_model = FakeTuner(), FakeTuner()
+    serial = run_loso(fs, serial_model, verbose=False)
+    parallel = run_loso(fs, parallel_model, verbose=False, n_jobs=2)
+    pd.testing.assert_frame_equal(serial.pairwise, parallel.pairwise)
+    pd.testing.assert_frame_equal(serial.per_season, parallel.per_season)
+    assert parallel_model.tuned_params_ == serial_model.tuned_params_
+    assert set(parallel_model.tuned_params_) == set(SEASONS)

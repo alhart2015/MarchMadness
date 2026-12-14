@@ -39,7 +39,7 @@ Honest baselines (locked env, 2026-12-14, 22 seasons 2003-2025 excl. 2020):
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
 | Vegas closing lines | -- | 0.545 | 0.029 |
-| **Stage 1 "v4" (`pairwise_v4.csv`, production)** | **1912** | **0.555** (acc 70.1%) | 0.019 |
+| **Stage 1 "v4" (`pairwise_v4.csv`, production)** | **1964** | **0.556** (acc 70.0%) | 0.021 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moves
 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
@@ -73,7 +73,7 @@ weights.
 
 | Output (force-added) | Producer | Runtime |
 |---|---|---|
-| `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~25 min |
+| `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~3 min (holdouts in parallel; ~25 min with `--jobs 1`) |
 | `output/v4_loso_params_by_season.json` (per-holdout tuned params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
 
 There is no forward-prediction (prediction-year bracket) path on the

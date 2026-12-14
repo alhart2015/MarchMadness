@@ -23,6 +23,11 @@ from src.models.tuning import tune_hyperparameters
 STAGE1_SEEDS = [42, 43, 44, 45, 46]
 TUNE_TRIALS = 30
 TUNE_SEED = 42
+# XGBoost threads per fit. Its results depend on thread count, and Optuna
+# amplifies that into different hyperparameters, so this is fixed rather
+# than left to the machine (it is what makes the build reproducible across
+# hardware and across serial/parallel runs).
+N_THREADS = 2
 
 
 def load_params_by_season(text: str) -> dict[int, dict]:
@@ -52,8 +57,9 @@ class Stage1XGB:
 
     def __init__(self, seeds=STAGE1_SEEDS, tune_trials: int | None = TUNE_TRIALS,
                  params_by_season: dict[int, dict] | None = None,
-                 params: dict | None = None):
+                 params: dict | None = None, n_threads: int = N_THREADS):
         self.seeds = list(seeds)
+        self.n_threads = n_threads
         self.tune_trials = tune_trials
         self.params_by_season = params_by_season
         self.params = params
@@ -65,12 +71,12 @@ class Stage1XGB:
         elif self.tune_trials:
             params = tune_hyperparameters(
                 X, y, n_trials=self.tune_trials, random_seed=TUNE_SEED,
-                sample_weight=sample_weight, groups=groups,
+                sample_weight=sample_weight, groups=groups, n_jobs=self.n_threads,
             )
             self.tuned_params_[holdout if holdout is None else int(holdout)] = params
         else:
-            params = self.params  # None -> train_model defaults
+            params = self.params  # None -> train_model defaults (+ n_jobs)
         return train_seed_ensemble(
-            X, y, seeds=self.seeds, xgb_params=params,
+            X, y, seeds=self.seeds, xgb_params={**(params or {}), "n_jobs": self.n_threads},
             sample_weight=sample_weight, groups=groups,
         )

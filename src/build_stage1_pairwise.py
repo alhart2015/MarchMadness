@@ -7,7 +7,7 @@ probabilities averaged. Writes every pair in each held-out field, plus the
 per-holdout params (reuse them via ablate_stage1 --params for leak-free
 fast reruns).
 
-Usage (~25 min):
+Usage (~3 min on a many-core machine; ~25 min with --jobs 1):
     python -m src.build_stage1_pairwise
     python -m src.build_stage1_pairwise --seeds 42,43 --out output/x.csv
 """
@@ -17,7 +17,7 @@ import argparse
 from pathlib import Path
 
 from src.features.stage1 import build_stage1_features
-from src.models.loso import run_loso
+from src.models.loso import default_n_jobs, run_loso
 from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, Stage1XGB, dump_params_by_season
 
 
@@ -27,11 +27,17 @@ def main(argv=None) -> int:
     parser.add_argument("--tune-trials", type=int, default=TUNE_TRIALS)
     parser.add_argument("--out", default="output/pairwise_v4.csv")
     parser.add_argument("--params-out", default="output/v4_loso_params_by_season.json")
+    parser.add_argument("--jobs", type=int, default=None,
+                        help="parallel holdout processes (default: one per holdout, "
+                             "2 cores each); 1 = serial")
     args = parser.parse_args(argv)
     seeds = [int(s) for s in args.seeds.split(",") if s.strip()]
 
     model = Stage1XGB(seeds=seeds, tune_trials=args.tune_trials)
-    result = run_loso(build_stage1_features(), model)
+    fs = build_stage1_features()
+    n_seasons = fs.tourney["Season"].nunique()
+    jobs = args.jobs if args.jobs is not None else default_n_jobs(n_seasons)
+    result = run_loso(fs, model, n_jobs=jobs)
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

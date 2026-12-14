@@ -25,6 +25,7 @@ def tune_hyperparameters(
     sample_weight: np.ndarray | None = None,
     groups: np.ndarray | None = None,
     n_splits: int = 5,
+    n_jobs: int | None = None,
 ) -> dict:
     """Find XGBoost hyperparameters minimizing held-out log loss.
 
@@ -35,8 +36,11 @@ def tune_hyperparameters(
     when weights are given, since those are what the model predicts.
 
     Callers evaluating with LOSO must tune inside each holdout (see
-    leave_one_season_out_cv_weighted(tune_trials=...)), never once on
-    all seasons.
+    src.models.stage1.Stage1XGB), never once on all seasons.
+
+    n_jobs sets XGBoost threads per fit. Results depend on it (summation
+    order), so fix it for reproducible tuning. It is not part of the
+    returned params.
     """
     X = X.reset_index(drop=True)
     y = pd.Series(np.asarray(y)).reset_index(drop=True)
@@ -55,6 +59,8 @@ def tune_hyperparameters(
             "random_state": random_seed,
             "eval_metric": "logloss",
         }
+        if n_jobs is not None:
+            params["n_jobs"] = n_jobs
         losses, sizes = [], []
         for train_idx, val_idx in folds:
             val_idx = val_idx[score_mask[val_idx]]
