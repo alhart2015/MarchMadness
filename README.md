@@ -46,10 +46,13 @@ tar -xzf data/training_data.tar.gz -C data/raw/
 
 ```bash
 python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v4.csv (~3 min)
+python -m src.predict_season          # forecast config's predict_season -> output/forecast_<S>/
 ```
 
-Forward prediction for a new tournament is not yet wired to the fixed
-pipeline; see issue #43.
+The forecast trains on every season before the target and needs the
+target's seeds (released on Selection Sunday). Outputs: `pairwise.csv`,
+`chalk_bracket.csv`, `advancement.csv` (P(reach each stage), Monte
+Carlo), `params.json`. Run it for a past season to backtest.
 
 ## Layout
 
