@@ -163,3 +163,218 @@ def blend_xgb_allreg(lab, holdouts):
 @idea
 def blend_xgbb_allregb(lab, holdouts):
     return blend(["xgb_b", "mlpm_allreg_b"])
+
+
+def _ratings(rank=0, l2_int=0.0, decay=0.3):
+    import os
+    import pickle
+    from src.experiments.ratings import fit_season, load_regular
+    path = f"{SCRATCH}/ratings_r{rank}_l{l2_int}_d{decay}.pkl"
+    if os.path.exists(path):
+        return pickle.load(open(path, "rb"))
+    rs = load_regular()
+    out = {int(s): fit_season(g, rank=rank, l2_int=l2_int, time_decay=decay) for s, g in rs.groupby("Season") if s >= 2003}
+    pickle.dump(out, open(path, "wb"))
+    return out
+
+
+def with_rating_feature(inner, ratings):
+    """Append the season's rating-model predicted margin (a over b) as a column."""
+    import numpy as np
+    from src.experiments.ratings import predict
+
+    def col(season, a, b):
+        out = np.empty(len(a))
+        for s in np.unique(season):
+            k = season == s
+            out[k] = predict(ratings[int(s)], a[k], b[k])
+        return out
+
+    def fit_predict(tr, Xte, holdout, a, b, **kw):
+        from dataclasses import replace
+        extra = col(tr.season, tr.a, tr.b)
+        tr2 = replace(tr, X=np.c_[tr.X, extra])
+        Xte2 = np.c_[Xte, col(np.full(len(a), holdout), a, b)]
+        return inner(tr2, Xte2, holdout=holdout, a=a, b=b, **kw)
+    return fit_predict
+
+
+@idea
+def mlpm_allreg_rating(lab, holdouts):
+    from dataclasses import replace
+    fp = make_fit_predict(replace(MLPConfig(), target="margin"))
+    return lab.run(with_rating_feature(fp, _ratings()), holdouts, verbose=False, min_day=0, top_only=False)
+
+
+@idea
+def mlpm_allreg_rating_b(lab, holdouts):
+    from dataclasses import replace
+    fp = make_fit_predict(replace(MLPConfig(), target="margin", seeds=(47, 48, 49, 50, 51)))
+    return lab.run(with_rating_feature(fp, _ratings()), holdouts, verbose=False, min_day=0, top_only=False)
+
+
+@idea
+def blend_xgb_rating(lab, holdouts):
+    return blend(["xgb", "mlpm_allreg_rating"])
+
+
+@idea
+def blend_xgbb_ratingb(lab, holdouts):
+    return blend(["xgb_b", "mlpm_allreg_rating_b"])
+
+
+def _xgb_fp(seeds):
+    import pandas as pd
+    from src.models.matchup import expand_feature_cols
+    from src.models.stage1 import Stage1XGB, load_params_by_season
+    params = load_params_by_season(open("output/v4_loso_params_by_season.json").read())
+
+    def fp(tr, Xte, holdout, **_):
+        cols = [f"f{i}" for i in range(tr.X.shape[1])]
+        m = Stage1XGB(seeds=seeds, params_by_season=params, n_threads=8)
+        fit = m.fit(pd.DataFrame(tr.X, columns=cols), pd.Series(tr.y), tr.w, tr.season, holdout)
+        return fit.predict_proba(pd.DataFrame(Xte, columns=cols))[:, 1]
+    return fp
+
+
+@idea
+def xgb_allreg(lab, holdouts):
+    return lab.run(_xgb_fp([42, 43, 44, 45, 46]), holdouts, verbose=False, min_day=0, top_only=False)
+
+
+@idea
+def xgb_allreg_b(lab, holdouts):
+    return lab.run(_xgb_fp([47, 48, 49, 50, 51]), holdouts, verbose=False, min_day=0, top_only=False)
+
+
+@idea
+def blend_xgballreg_mlp(lab, holdouts):
+    return blend(["xgb_allreg", "mlpm_allreg"])
+
+
+@idea
+def blend_xgballregb_mlpb(lab, holdouts):
+    return blend(["xgb_allreg_b", "mlpm_allreg_b"])
+
+
+_HR = dict(min_day=0, top_only=False, holdout_regular=True)
+
+
+@idea
+def xgb_hr(lab, holdouts):
+    return lab.run(_xgb_fp([42, 43, 44, 45, 46]), holdouts, verbose=False, **_HR)
+
+
+@idea
+def xgb_hr_b(lab, holdouts):
+    return lab.run(_xgb_fp([47, 48, 49, 50, 51]), holdouts, verbose=False, **_HR)
+
+
+@idea
+def mlpm_hr(lab, holdouts):
+    return _mlp(lab, holdouts, target="margin", split=_HR)
+
+
+@idea
+def mlpm_hr_b(lab, holdouts):
+    return _mlp(lab, holdouts, target="margin", seeds=(47, 48, 49, 50, 51), split=_HR)
+
+
+@idea
+def blend_hr(lab, holdouts):
+    return blend(["xgb_hr", "mlpm_hr"])
+
+
+@idea
+def blend_hr_b(lab, holdouts):
+    return blend(["xgb_hr_b", "mlpm_hr_b"])
+
+
+@idea
+def xgbt_hr(lab, holdouts):
+    import json
+    from src.experiments.par import tuned_xgb
+    pw, params = tuned_xgb(lab, _HR, [42, 43, 44, 45, 46])
+    json.dump({str(k): v for k, v in params.items()}, open(f"{SCRATCH}/xgbt_hr_params.json", "w"), indent=1)
+    return pw
+
+
+@idea
+def blend_xgbt_hr(lab, holdouts):
+    return blend(["xgbt_hr", "mlpm_hr"])
+
+
+@idea
+def blend_hr_10seed(lab, holdouts):
+    return blend(["xgb_hr", "xgb_hr_b", "mlpm_hr", "mlpm_hr_b"])
+
+
+_HRT = dict(_HR, recency_tau=10.0)
+
+
+@idea
+def xgb_hrt(lab, holdouts):
+    return lab.run(_xgb_fp([42, 43, 44, 45, 46]), holdouts, verbose=False, **_HRT)
+
+
+@idea
+def mlpm_hrt(lab, holdouts):
+    return _mlp(lab, holdouts, target="margin", split=_HRT)
+
+
+@idea
+def blend_hrt(lab, holdouts):
+    return blend(["xgb_hrt", "mlpm_hrt"])
+
+
+@idea
+def xgb_hrt_b(lab, holdouts):
+    return lab.run(_xgb_fp([47, 48, 49, 50, 51]), holdouts, verbose=False, **_HRT)
+
+
+@idea
+def mlpm_hrt_b(lab, holdouts):
+    return _mlp(lab, holdouts, target="margin", seeds=(47, 48, 49, 50, 51), split=_HRT)
+
+
+@idea
+def blend_hrt_b(lab, holdouts):
+    return blend(["xgb_hrt_b", "mlpm_hrt_b"])
+
+
+FWD = [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2021, 2022, 2023, 2024, 2025]
+
+
+@idea
+def fwd_xgb_prod(lab, holdouts):
+    return lab.run(_xgb_fp([42, 43, 44, 45, 46]), FWD, verbose=False, forward_only=True)
+
+
+@idea
+def fwd_xgb_final(lab, holdouts):
+    return lab.run(_xgb_fp([42, 43, 44, 45, 46]), FWD, verbose=False, forward_only=True, **_HRT)
+
+
+@idea
+def fwd_mlp_final(lab, holdouts):
+    return _mlp(lab, FWD, target="margin", split=dict(_HRT, forward_only=True))
+
+
+@idea
+def fwd_xgb_hr(lab, holdouts):
+    return lab.run(_xgb_fp([42, 43, 44, 45, 46]), FWD, verbose=False, forward_only=True, **_HR)
+
+
+@idea
+def fwd_mlp_hr(lab, holdouts):
+    return _mlp(lab, FWD, target="margin", split=dict(_HR, forward_only=True))
+
+
+@idea
+def fwd_blend_final(lab, holdouts):
+    return blend(["fwd_xgb_final", "fwd_mlp_final"])
+
+
+@idea
+def fwd_blend_hr(lab, holdouts):
+    return blend(["fwd_xgb_hr", "fwd_mlp_hr"])

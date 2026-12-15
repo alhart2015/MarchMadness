@@ -92,11 +92,15 @@ class Lab:
         return sorted(s for s in self.tourney_games.Season.unique())
 
     def train_split(self, holdout: int, supplemental_weight=SUPPLEMENTAL_WEIGHT,
-                    min_day: int = FEB_CUTOFF, top_only: bool = True) -> Split:
+                    min_day: int = FEB_CUTOFF, top_only: bool = True,
+                    holdout_regular: bool = False, recency_tau: float | None = None,
+                    forward_only: bool = False) -> Split:
         """Production rows by default (fit_on_seasons): regular-season games
         from day 90 between teams in the training seasons' top-80 sets."""
         r = self.rows
         train_seasons = (set(self.fs.tourney.Season.unique()) | set(self.fs.regular_results.Season.unique())) - {holdout}
+        if forward_only:  # a real forecast: only seasons before the target
+            train_seasons = {s for s in train_seasons if s < holdout}
         top = set()
         for s in self.fs.tourney.Season.unique():
             if s in train_seasons:
@@ -104,12 +108,18 @@ class Lab:
         in_train = np.isin(r["season"], list(train_seasons))
         reg_ok = (r["day"] >= min_day) & ((np.isin(r["a"], list(top)) & np.isin(r["b"], list(top))) | (not top_only))
         mask = in_train & (r["is_tourney"] | reg_ok)
+        if holdout_regular:
+            # the holdout season's own regular-season games: all played before
+            # its tournament, so a real forecast has them
+            mask |= (r["season"] == holdout) & ~r["is_tourney"] & reg_ok
         # match fit_on_seasons row order: all tournament rows, then supplemental
         order = np.concatenate([np.flatnonzero(mask & r["is_tourney"]), np.flatnonzero(mask & ~r["is_tourney"])])
         X = r["X"][order]
         med = np.nanmedian(X, axis=0)
         X = np.where(np.isnan(X), med, X)
         w = np.where(r["is_tourney"][order], 1.0, supplemental_weight)
+        if recency_tau:
+            w = w * np.exp(-np.abs(r["season"][order] - holdout) / recency_tau)
         return Split(X, r["y"][order], w, r["season"][order], r["margin"][order],
                      r["is_tourney"][order], r["a"][order], r["b"][order], med)
 
