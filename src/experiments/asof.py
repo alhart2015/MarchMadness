@@ -24,42 +24,67 @@ from src.ingest.team_mapping import TeamResolver, resolve_vegas_names
 TOURNEY_VIEW_DAY = 134
 CARRY = 0.6
 RIDGE = 4.0            # pseudo-games of shrinkage
+MAX_LINE = 55.0        # points; larger closing lines are data errors
+MAX_LINE_GAP = 15.0    # points from the average computer-rating line
 RECENT_HALF_LIFE = 21  # days, for the recent-form ratings
 STATS = ["eff", "efg", "tov", "orb", "ftr", "tpr"]
 SYSTEMS = [s for s in MASSEY_SYSTEMS if s in ("POM", "SAG", "MOR", "WOL", "DOL", "COL")]
 
 
+def plausible_lines(v: pd.DataFrame) -> pd.Series:
+    """False for corrupt lines: the files hold entries like -489 and -158,
+    and lines with a flipped sign or a zero. No real line passes 50, and a
+    line more than 15 points from the average computer rating is an error
+    in one of the two."""
+    off = (v["line"] - v["lineavg"]).abs()
+    return (v["line"].abs() <= MAX_LINE) & ~(off > MAX_LINE_GAP)
+
+
+def match_lines(games: pd.DataFrame, lines: pd.DataFrame) -> np.ndarray:
+    """The closing line of each game, positive = winner favored; NaN without
+    one. lines: Season, day, home, road (TeamIDs), line.
+
+    Lines match on their own date first. The sources can differ by a day
+    on late games, so a game still without a line then takes one a day off,
+    but only one no other game claimed: teams that met on consecutive days
+    (2021) must not trade lines."""
+    free: dict[tuple, float] = {}
+    for s, d, h, r, x in zip(lines.Season, lines.day, lines.home, lines.road, lines.line):
+        free[int(s), int(d), int(h), int(r)] = float(x)
+    out = np.full(len(games), np.nan)
+    keys = list(zip(games.Season, games.DayNum, games.WTeamID, games.LTeamID))
+    for shift in (0, -1, 1):
+        for i, (s, d, w, l) in enumerate(keys):
+            if not np.isnan(out[i]):
+                continue
+            if (s, d + shift, w, l) in free:
+                out[i] = free.pop((s, d + shift, w, l))
+            elif (s, d + shift, l, w) in free:
+                out[i] = -free.pop((s, d + shift, l, w))
+    return out
+
+
 def load_games() -> pd.DataFrame:
     """Regular-season games, one row each, with the closing line
-    (positive = winner favored) where there is one."""
+    (positive = winner favored) where there is a plausible one."""
     mania = data_path("mania_dir")
     g = pd.read_csv(mania / "MRegularSeasonDetailedResults.csv")
     g["site"] = g["WLoc"].map({"H": 1, "A": -1, "N": 0})
 
     v = load_vegas_lines()
+    v = v[plausible_lines(v)]
     resolver = TeamResolver(pd.read_csv(mania / "MTeams.csv"),
                             pd.read_csv(mania / "MTeamSpellings.csv", encoding="latin-1"),
                             pd.read_csv(data_path("team_overrides")))
     names = resolve_vegas_names(v, resolver)
     zero = {int(s): datetime.strptime(str(z).strip(), "%m/%d/%Y") for s, z in
             pd.read_csv(mania / "MSeasons.csv")[["Season", "DayZero"]].values}
-    v = v.assign(h=v["home"].map(names), r=v["road"].map(names),
-                 dt=pd.to_datetime(v["date"], format="%m/%d/%Y", errors="coerce"))
-    v = v.dropna(subset=["h", "r", "dt"])
-    lines: dict[tuple, float] = {}
-    for s, d, h, r, line in zip(v["season"], v["dt"], v["h"], v["r"], v["line"]):
-        day = (d.to_pydatetime() - zero[int(s)]).days
-        lines[int(s), day, int(h), int(r)] = float(line)
-
-    def line_for(s, day, w, l):  # sources can differ by a day on late games
-        for d in (day, day - 1, day + 1):
-            if (s, d, w, l) in lines:
-                return lines[s, d, w, l]
-            if (s, d, l, w) in lines:
-                return -lines[s, d, l, w]
-        return np.nan
-
-    g["line"] = [line_for(*k) for k in zip(g.Season, g.DayNum, g.WTeamID, g.LTeamID)]
+    lines = pd.DataFrame({
+        "Season": v["season"], "home": v["home"].map(names), "road": v["road"].map(names),
+        "day": (pd.to_datetime(v["date"], format="%m/%d/%Y", errors="coerce")
+                - v["season"].map(zero)).dt.days,
+        "line": v["line"]}).dropna()
+    g["line"] = match_lines(g, lines)
     return g.sort_values(["Season", "DayNum", "WTeamID"]).reset_index(drop=True)
 
 

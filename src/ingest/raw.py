@@ -154,7 +154,8 @@ def vegas_file_to_season(filename: str) -> int:
 
 def load_vegas_lines(vegas_dir: Path | None = None) -> pd.DataFrame:
     """All Vegas line files as one frame: season, date, home, road, hscore,
-    rscore, line, neutral. Rows without a numeric line are dropped."""
+    rscore, line, neutral, lineavg (the mean computer-rating line, NaN where
+    absent). Rows without a numeric line are dropped."""
     vegas_dir = vegas_dir or data_path("vegas_dir")
     frames = []
     for fpath in sorted(vegas_dir.glob("ncaabb*.csv")):
@@ -173,12 +174,11 @@ def load_vegas_lines(vegas_dir: Path | None = None) -> pd.DataFrame:
             logger.warning("Skipping %s -- missing columns: %s", fpath.name, missing)
             continue
         keep = ["date", "home", "hscore", "road", "rscore", "line"]
-        if "neutral" in df.columns:
-            keep.append("neutral")
+        keep += [c for c in ("neutral", "lineavg") if c in df.columns]
         df = df[[c for c in keep if c in df.columns]].copy()
         df["season"] = season
         df["line"] = pd.to_numeric(df["line"], errors="coerce")
-        for col in ["hscore", "rscore"]:
+        for col in ["hscore", "rscore", "lineavg"]:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
         if "neutral" in df.columns:

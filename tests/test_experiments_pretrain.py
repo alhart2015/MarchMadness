@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from src.experiments.asof import feature_names
-from src.experiments.pretrain import ODConfig, fit_od
+from src.experiments.pretrain import ODConfig, fit_od, game_arrays
 from src.experiments.run_pretrain import blend
 
 CPU = torch.device("cpu")
@@ -54,3 +54,12 @@ def test_blend_needs_the_same_pairs():
     np.testing.assert_allclose(out.p_a_wins, 0.5)
     with pytest.raises(ValueError, match="different pairs"):
         blend(a, a.iloc[:1], 0.5)
+
+
+def test_game_without_ratings_raises():
+    ratings = pd.DataFrame([[2030, 50, 1, *np.zeros(len(feature_names()))]],
+                           columns=["Season", "DayNum", "TeamID", *feature_names()])
+    games = pd.DataFrame({"Season": [2030], "DayNum": [50], "WTeamID": [1], "LTeamID": [2], "site": [0],
+                          "WScore": [70], "LScore": [60], "line": [np.nan]})
+    with pytest.raises(ValueError, match="no ratings for LTeamID"):
+        game_arrays(games, ratings)

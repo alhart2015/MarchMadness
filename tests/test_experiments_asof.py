@@ -53,3 +53,30 @@ def test_stronger_offense_and_defense_are_rated_so():
     last = asof.build(g, RANKS).query("Season == 2031 and DayNum == 134").set_index("TeamID")
     assert last.off_eff.idxmax() == strong
     assert last.def_eff.idxmin() == strong  # points allowed: lower is better
+
+
+def _match(games, lines):
+    return asof.match_lines(
+        pd.DataFrame(games, columns=["Season", "DayNum", "WTeamID", "LTeamID"]),
+        pd.DataFrame(lines, columns=["Season", "day", "home", "road", "line"]))
+
+
+def test_back_to_back_games_never_trade_lines():
+    """Only the second of two consecutive-day games has a line: the first
+    must stay without one, not take the next day's."""
+    games = [(2021, 50, 1, 2), (2021, 51, 2, 1)]
+    np.testing.assert_array_equal(_match(games, [(2021, 51, 1, 2, 4.0)]), [np.nan, -4.0])
+    np.testing.assert_array_equal(
+        _match(games, [(2021, 50, 1, 2, 3.0), (2021, 51, 1, 2, 4.0)]), [3.0, -4.0])
+
+
+def test_line_dated_a_day_off_is_used_once():
+    assert _match([(2021, 50, 1, 2)], [(2021, 49, 2, 1, 6.0)])[0] == -6.0
+    got = _match([(2021, 50, 1, 2), (2021, 52, 1, 2)], [(2021, 51, 1, 2, 6.0)])
+    assert np.isnan(got).sum() == 1
+
+
+def test_corrupt_lines_are_implausible():
+    v = pd.DataFrame({"line": [-489.0, 0.0, -11.0, 47.5, 3.0, 3.0],
+                      "lineavg": [0.3, 18.2, 11.0, 38.1, np.nan, 4.0]})
+    assert asof.plausible_lines(v).tolist() == [False, False, False, True, True, True]

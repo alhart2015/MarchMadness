@@ -94,7 +94,13 @@ def game_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
     cols = feature_names()
     key = pd.MultiIndex.from_frame(ratings[["Season", "DayNum", "TeamID"]])
     vals = ratings[cols].to_numpy(float)
-    take = lambda t: vals[key.get_indexer(pd.MultiIndex.from_arrays([games.Season, games.DayNum, games[t]]))]
+
+    def take(team_col):
+        at = key.get_indexer(pd.MultiIndex.from_arrays([games.Season, games.DayNum, games[team_col]]))
+        if (at < 0).any():
+            raise ValueError(f"{(at < 0).sum()} games have no ratings for {team_col}")
+        return vals[at]
+
     return {"w": take("WTeamID"), "l": take("LTeamID"), "site": games.site.to_numpy(float),
             "ws": games.WScore.to_numpy(float), "ls": games.LScore.to_numpy(float),
             "line": games.line.to_numpy(float), "season": games.Season.to_numpy(),

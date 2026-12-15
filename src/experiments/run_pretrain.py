@@ -1,6 +1,6 @@
 """Evaluate the pretrained offense/defense network (#69) against v5.
 
-    python -m src.experiments.run_pretrain gate      # held-out regular seasons
+    python -m src.experiments.run_pretrain gate      # held-out regular seasons, every setup in SWEEP
     python -m src.experiments.run_pretrain loso      # tournament LOSO, blends, v5 inputs
     python -m src.experiments.run_pretrain forward   # train on seasons <= target only
 
@@ -30,7 +30,21 @@ from src.score_chalk_brackets import score_pairwise_path
 CONFIG = ODConfig(hidden=512, epochs=30)
 SEED_SETS = {"A": [42, 43, 44, 45, 46], "B": [47, 48, 49, 50, 51]}
 WEIGHTS = (1 / 3, 1 / 2)
-FORWARD = [y for y in range(2013, 2027) if y != 2020]
+# The setups compared before CONFIG was fixed.
+_MEDIUM = ODConfig(hidden=256, epochs=30)
+_LONG = ODConfig(hidden=512, epochs=60, dropout=0.3)
+SWEEP = {
+    "128 e12 scores, additive": ODConfig(line_weight=0, mix=False),
+    "128 e12 scores": ODConfig(line_weight=0),
+    "128 e12 scores+line": ODConfig(),
+    "256 e30 scores": replace(_MEDIUM, line_weight=0),
+    "256 e30 scores+line, additive": replace(_MEDIUM, mix=False),
+    "256 e30 scores+line": _MEDIUM,
+    "512 e30 scores+line (CONFIG)": CONFIG,
+    "512 e60 d.3 scores": replace(_LONG, line_weight=0),
+    "512 e60 d.3 scores+line": _LONG,
+}
+FORWARD_START = 2013  # ten earlier seasons to train on
 PAIR = ["season", "team_a", "team_b"]
 
 
@@ -91,28 +105,32 @@ def compare(v5, od, results):
         report(f"v5 + pretrained (w={w:.2f})", blend(v5, od, w), results, base)
 
 
-def gate(arr, cfg, seeds=(42, 43), n_folds=6):
-    """Regular-season games of held-out seasons: the network against a
+def gate(arr, seeds=(42, 43), n_folds=6):
+    """Regular-season games of held-out seasons: each SWEEP setup against a
     linear fit on the same ratings and the closing line."""
     margin, season = arr["ws"] - arr["ls"], arr["season"]
     lined = ~np.isnan(arr["line"])
     seasons = np.unique(season)
-    lin_p, net_p = np.zeros(len(margin)), np.zeros(len(margin))
+    folds = [np.isin(season, seasons[i::n_folds]) for i in range(n_folds)]
+    ll = lambda p: f"LL {-np.log(np.clip(p, 1e-6, 1)).mean():.4f} acc {(p > .5).mean():.4f}"
+    show = lambda tag, p: print(f"{tag:30s} all {ll(p)} | lined {ll(p[lined])}", flush=True)
+    line = arr["line"][lined]
+    line_p = norm.cdf(line / np.sqrt(np.mean((margin[lined] - line) ** 2)))
+    print(f"{'closing line':30s} {lined.sum()} of {len(margin)} games: {ll(line_p)}")
+    lin_p = np.zeros(len(margin))
     scaler = fit_scaler(np.r_[arr["w"], arr["l"]])
     k = len(feature_names())
     X = np.column_stack([(scaler(arr["w"]) - scaler(arr["l"]))[:, :k], arr["site"]])
-    for i in range(n_folds):
-        te = np.isin(season, seasons[i::n_folds])
+    for te in folds:
         Z, y = np.r_[X[~te], -X[~te]], np.r_[margin[~te], -margin[~te]]
         b = np.linalg.lstsq(Z, y, rcond=None)[0]
         lin_p[te] = norm.cdf(X[te] @ b / (y - Z @ b).std())
-        _, net_p[te] = fit_od(arr, ~te, seeds, cfg).margin(arr["w"][te], arr["l"][te], arr["site"][te])
-    line = arr["line"][lined]
-    line_p = norm.cdf(line / np.sqrt(np.mean((margin[lined] - line) ** 2)))
-    ll = lambda p: f"LL {-np.log(np.clip(p, 1e-6, 1)).mean():.4f} acc {(p > .5).mean():.4f}"
-    print(f"linear on ratings   all {ll(lin_p)} | lined {ll(lin_p[lined])}")
-    print(f"network             all {ll(net_p)} | lined {ll(net_p[lined])}")
-    print(f"closing line                                | lined {ll(line_p)}")
+    show("linear on ratings", lin_p)
+    for tag, cfg in SWEEP.items():
+        net_p = np.zeros(len(margin))
+        for te in folds:
+            _, net_p[te] = fit_od(arr, ~te, seeds, cfg).margin(arr["w"][te], arr["l"][te], arr["site"][te])
+        show(tag, net_p)
 
 
 def loso(arr, view, fs, results, inputs: bool):
@@ -144,12 +162,13 @@ def _v5_forward(args):
 
 
 def forward(arr, view, fs, results):
+    targets = [int(s) for s in sorted(fs.tourney["Season"].unique()) if s >= FORWARD_START]
     for name, seeds in SEED_SETS.items():
         print(f"== forward only, seed set {name}", flush=True)
-        with ProcessPoolExecutor(default_n_jobs(len(FORWARD))) as pool:
-            v5 = pd.concat(pool.map(_v5_forward, [(fs, t, seeds) for t in FORWARD]), ignore_index=True)
+        with ProcessPoolExecutor(default_n_jobs(len(targets))) as pool:
+            v5 = pd.concat(pool.map(_v5_forward, [(fs, t, seeds) for t in targets]), ignore_index=True)
         od = pd.concat([od_pairs(fit_od(arr, arr["season"] <= t, seeds, CONFIG), view, v5[v5.season == t])
-                        for t in FORWARD], ignore_index=True)
+                        for t in targets], ignore_index=True)
         compare(v5, od, results)
 
 
@@ -164,7 +183,7 @@ def main(argv=None) -> int:
     ratings = build(games)
     arr, view = game_arrays(games, ratings), tourney_view(ratings)
     if args.what == "gate":
-        gate(arr, CONFIG)
+        gate(arr)
         return 0
     fs, results = build_stage1_features(verbose=False), load_tourney_results()
     if args.what == "loso":
