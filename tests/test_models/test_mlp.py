@@ -89,3 +89,37 @@ def test_stage1_blend_exposes_the_tuners_params():
 
     assert Stage1Blend([SpyModel(), Tuner()]).tuned_params_ == {2004: {"max_depth": 3}}
     assert Stage1Blend([SpyModel()]).tuned_params_ == {}
+
+
+def test_mlp_validates_only_on_tournament_seasons(monkeypatch):
+    """Seasons without tournament rows (the target's regular season, an
+    unplayed tournament) are never drawn for early stopping."""
+    import dataclasses
+
+    import src.models.mlp as mlp
+
+    base = _rows(n_seasons=6)
+    keep = np.isin(base.season, [2000, 2001, 2002])  # only these keep tournament rows
+    rows = dataclasses.replace(base, is_tourney=base.is_tourney & keep)
+    val_seasons = []
+    real = mlp._train
+
+    def spy(cfg, X, m, w, seed, epochs, device, val=None):
+        if val is not None:
+            val_seasons.append(len(val[0]))
+        return real(cfg, X, m, w, seed, epochs, device, val)
+
+    monkeypatch.setattr(mlp, "_train", spy)
+    MarginMLP(seeds=range(8), config=FAST, device=CPU).fit(rows, holdout=2010)
+    per_season = int((rows.is_tourney & (rows.season == 2000)).sum())
+    # min(4, 3 - 1) = 2 tournament seasons per draw, every seed
+    assert val_seasons == [2 * per_season] * 8
+
+
+def test_mlp_rejects_a_single_tournament_season():
+    import dataclasses
+
+    base = _rows(n_seasons=3)
+    rows = dataclasses.replace(base, is_tourney=base.is_tourney & (base.season == 2000))
+    with pytest.raises(ValueError, match="at least two seasons"):
+        MarginMLP([1], FAST, CPU).fit(rows, holdout=2010)

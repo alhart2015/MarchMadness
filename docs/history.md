@@ -20,7 +20,7 @@ predicted season's own; recency weights exp(-|s - target| / 10).
 Rejected: margin-target XGB, the #52 regular-season embedding
 interactions (no held-out signal), a decayed rating feature, re-tuning
 XGB on the larger row set, ten seeds instead of five. Canonical v5: LOSO
-LL 0.5545 -> 0.5465, 1931 -> 1991 brkt (seeds 47-51: 0.5465, 1977);
+LL 0.5545 -> 0.5461, 1931 -> 1962 brkt (seeds 47-51: 0.5464, 2003);
 forward-only 2013-2025 in the lab 0.5661 -> 0.5551.
 
 ## Done 2026-12-14 -- Test hygiene + pinned environment

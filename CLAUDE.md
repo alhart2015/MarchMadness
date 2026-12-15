@@ -35,13 +35,13 @@ as a leak until shown otherwise.
   loss is the secondary model metric, not an irrelevant one.
 
 Honest baselines (locked env, 22 seasons 2003-2025 excl. 2020; v5 on
-seeds 47-51: 0.5465, 1977 pts, ECE 0.016):
+seeds 47-51: 0.5464, 2003 pts, ECE 0.021):
 
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
 | Vegas closing lines | -- | 0.545 | 0.029 |
 | Stage 1 "v4" (XGB alone; retired 2026-12-15) | 1931 | 0.5545 (acc 70.8%) | 0.024 |
-| **Stage 1 "v5" (`pairwise_v5.csv`, production)** | **1991** | **0.5465** (acc 70.7%) | 0.024 |
+| **Stage 1 "v5" (`pairwise_v5.csv`, production)** | **1962** | **0.5461** (acc 70.7%) | 0.030 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moved
 v4 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,

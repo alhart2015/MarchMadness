@@ -6,8 +6,8 @@ point margin -- a Gaussian NLL, margin ~ N(f(x), sigma^2) with sigma
 learned -- and predicts P(win) = Phi(f(x) / sigma).
 
 Inside each fit, the epoch count is chosen by early stopping on the
-tournament rows of `val_seasons` random training seasons (tournament log
-loss); the net is then refit on all rows for that many epochs. Nothing
+tournament rows of `val_seasons` random seasons that have tournament
+games (tournament log loss); the net is then refit on all rows for that many epochs. Nothing
 outside `rows` is seen. One net per seed; probabilities are averaged.
 
 Training is full-batch AdamW on the GPU when CUDA is available (results
@@ -126,19 +126,22 @@ class MarginMLP:
         mu, sd = Xn.mean(0), Xn.std(0) + 1e-9
         t = lambda a: torch.tensor(np.asarray(a, dtype=float), dtype=torch.float32, device=dev)
         X, y, m, w = t((Xn - mu) / sd), t(rows.y), t(rows.margin), t(rows.weight)
-        seasons = np.unique(rows.season)
+        # Validation draws only seasons with tournament games (the
+        # target's regular season and unplayed tournaments have none).
+        tourney_seasons = np.unique(rows.season[rows.is_tourney])
+        n_val = min(cfg.val_seasons, len(tourney_seasons) - 1)
+        if n_val < 1:
+            raise ValueError("MarginMLP needs tournament games from at least two seasons "
+                             f"to choose its epoch count; got {len(tourney_seasons)}")
         nets, eps = [], []
         for seed in self.seeds:
             rng = np.random.default_rng(seed + 1000 * int(holdout))
-            val = rng.choice(seasons, min(cfg.val_seasons, len(seasons) - 1), replace=False)
+            val = rng.choice(tourney_seasons, n_val, replace=False)
             in_val = np.isin(rows.season, val)
             fit_m = torch.tensor(~in_val, device=dev)
             val_m = torch.tensor(in_val & rows.is_tourney, device=dev)
-            if bool(val_m.any()):
-                _, _, best_ep = _train(cfg, X[fit_m], m[fit_m], w[fit_m], seed, cfg.max_epochs,
-                                       dev, val=(X[val_m], y[val_m], w[val_m]))
-            else:
-                best_ep = cfg.min_epochs
+            _, _, best_ep = _train(cfg, X[fit_m], m[fit_m], w[fit_m], seed, cfg.max_epochs,
+                                   dev, val=(X[val_m], y[val_m], w[val_m]))
             net, log_sigma, _ = _train(cfg, X, m, w, seed, max(best_ep, cfg.min_epochs), dev)
             nets.append((net, log_sigma))
             eps.append(best_ep)
