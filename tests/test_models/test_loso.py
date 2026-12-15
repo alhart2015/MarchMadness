@@ -6,11 +6,18 @@ import pandas as pd
 import pytest
 
 from src.features.stage1 import FeatureSet
-from src.models.loso import run_loso
+from src.models.loso import LAST_REGULAR_DAY, RECENCY_TAU, run_loso, training_rows
 from src.models.stage1 import Stage1XGB
 
 SEASONS = [2003, 2004, 2005, 2006]
 TEAMS = list(range(1101, 1109))
+
+
+# Regular-season games: early ones between any first-four teams, a late one
+# between the top-80 teams (1101, 1102), and one dated after Selection
+# Sunday (a guard case: real regular seasons end at LAST_REGULAR_DAY).
+REG_DAYS = {(1101, 1102): 100, (1101, 1103): 40, (1101, 1104): 40,
+            (1102, 1103): 40, (1102, 1104): 40, (1103, 1104): LAST_REGULAR_DAY + 3}
 
 
 def _feature_set(nan_team=None):
@@ -23,13 +30,15 @@ def _feature_set(nan_team=None):
                             "g": np.nan if (s, t) == nan_team else rng.normal()})
         for a, b in [(1101, 1102), (1103, 1104), (1105, 1106), (1107, 1108), (1101, 1103)]:
             w, l = (a, b) if strength[a] > strength[b] else (b, a)
-            tourney.append({"Season": s, "DayNum": 136, "WTeamID": w, "LTeamID": l})
+            tourney.append({"Season": s, "DayNum": 136, "WTeamID": w, "LTeamID": l,
+                            "WScore": 70, "LScore": 60})
         for a, b in combinations(TEAMS[:4], 2):
-            reg.append({"Season": s, "DayNum": 100, "WTeamID": a, "LTeamID": b})
+            reg.append({"Season": s, "DayNum": REG_DAYS[(a, b)], "WTeamID": a, "LTeamID": b,
+                        "WScore": 80, "LScore": 75})
     return FeatureSet(
         feature_matrix=pd.DataFrame(fm_rows), feature_cols=["f", "g"],
         tourney=pd.DataFrame(tourney), regular_results=pd.DataFrame(reg),
-        top_n_by_season={s: set(TEAMS[:4]) for s in SEASONS},
+        top_n_by_season={s: set(TEAMS[:2]) for s in SEASONS},
     )
 
 
@@ -39,9 +48,9 @@ class SpyModel:
     def __init__(self):
         self.calls = []
 
-    def fit(self, X, y, sample_weight, groups, holdout):
-        self.calls.append({"holdout": holdout, "X": X.copy(), "w": np.asarray(sample_weight),
-                           "groups": np.asarray(groups)})
+    def fit(self, rows, holdout):
+        self.calls.append({"holdout": holdout, "rows": rows, "X": rows.X.copy(),
+                           "w": rows.weight, "groups": rows.season})
         return self
 
     def predict_proba(self, X):
@@ -49,16 +58,45 @@ class SpyModel:
         return np.column_stack([1 - p, p])
 
 
-def test_no_holdout_season_row_reaches_fit():
+def test_no_holdout_tournament_row_reaches_fit():
     spy = SpyModel()
     run_loso(_feature_set(), spy, verbose=False)
     assert [c["holdout"] for c in spy.calls] == SEASONS
     for c in spy.calls:
-        assert c["holdout"] not in set(c["groups"])
-        assert set(c["groups"]) == set(SEASONS) - {c["holdout"]}
-        # tournament rows weight 1, supplemental late-season rows 0.25
-        assert set(np.unique(c["w"])) == {1.0, 0.25}
-        assert len(c["groups"]) == len(c["X"]) == len(c["w"])
+        rows, h = c["rows"], c["holdout"]
+        assert h not in set(rows.season[rows.is_tourney])
+        assert set(rows.season[rows.is_tourney]) == set(SEASONS) - {h}
+        assert len(rows.season) == len(rows.X) == len(rows.weight) == len(rows.y) \
+            == len(rows.margin) == len(rows.is_tourney)
+        # the holdout's own regular season is in, up to Selection Sunday only:
+        # 5 games before LAST_REGULAR_DAY, two rows each
+        assert (rows.season == h).sum() == 10
+        # tuning rows are the v4 set: no holdout rows at all, and only
+        # late-season games between top-80 teams besides the tournament
+        X_t, y_t, w_t, s_t = rows.tune
+        assert h not in set(s_t)
+        assert len(X_t) == len(y_t) == len(w_t) == len(s_t)
+        n_tourney = rows.is_tourney.sum()
+        assert len(s_t) == n_tourney + 2 * (len(SEASONS) - 1)
+        assert set(np.unique(w_t)) == {1.0, 0.25}
+
+
+def test_weights_are_row_kind_times_recency():
+    fs = _feature_set()
+    h = 2004
+    rows, _ = training_rows(fs, set(SEASONS) - {h}, h)
+    recency = np.exp(-np.abs(rows.season - h) / RECENCY_TAU)
+    expected = np.where(rows.is_tourney, 1.0, 0.25) * recency
+    np.testing.assert_allclose(rows.weight, expected)
+    # margins are from the row team's side
+    assert set(rows.margin[rows.is_tourney]) == {10.0, -10.0}
+    np.testing.assert_array_equal(np.sign(rows.margin), np.where(rows.y == 1, 1, -1))
+
+
+def test_training_rows_reject_target_as_training_season():
+    fs = _feature_set()
+    with pytest.raises(ValueError, match="cannot be a training season"):
+        training_rows(fs, SEASONS, 2004)
 
 
 def test_training_matrix_has_no_nans():
@@ -104,14 +142,30 @@ def test_stage1xgb_uses_each_holdouts_own_params(monkeypatch):
 def test_stage1xgb_pins_threads_for_tuning_and_fitting(monkeypatch):
     import src.models.stage1 as stage1
 
-    tune_jobs, fit_params = [], []
+    tune_jobs, tune_rows, fit_params = [], [], []
     monkeypatch.setattr(stage1, "tune_hyperparameters",
-                        lambda *a, n_jobs, **kw: tune_jobs.append(n_jobs) or {"max_depth": 3})
+                        lambda X, *a, n_jobs, **kw: tune_jobs.append(n_jobs) or tune_rows.append(len(X))
+                        or {"max_depth": 3})
     monkeypatch.setattr(stage1, "train_seed_ensemble",
                         lambda X, y, seeds, xgb_params, **kw: fit_params.append(xgb_params) or SpyModel())
     run_loso(_feature_set(), Stage1XGB(tune_trials=2, n_threads=3), holdouts=[2004], verbose=False)
     assert tune_jobs == [3]
     assert fit_params == [{"max_depth": 3, "n_jobs": 3}]
+    # tuned on the v4 rows, fit on all rows
+    rows, _ = training_rows(_feature_set(), set(SEASONS) - {2004}, 2004)
+    assert tune_rows == [len(rows.tune[0])] and len(rows.tune[0]) < len(rows.X)
+
+
+def test_stage1xgb_calibrates_on_tournament_rows(monkeypatch):
+    import src.models.stage1 as stage1
+
+    seen = []
+    monkeypatch.setattr(stage1, "train_seed_ensemble",
+                        lambda X, y, seeds, xgb_params, **kw: seen.append(kw) or SpyModel())
+    run_loso(_feature_set(), Stage1XGB(params_by_season={2004: {}}), holdouts=[2004], verbose=False)
+    rows, _ = training_rows(_feature_set(), set(SEASONS) - {2004}, 2004)
+    np.testing.assert_array_equal(seen[0]["cal_mask"], rows.is_tourney)
+    np.testing.assert_array_equal(seen[0]["groups"], rows.season)
 
 
 def test_run_loso_leaves_xgboost_global_config_alone():
@@ -137,8 +191,8 @@ class FakeTuner(SpyModel):
         super().__init__()
         self.tuned_params_ = {}
 
-    def fit(self, X, y, sample_weight, groups, holdout):
-        self.tuned_params_[int(holdout)] = {"n_train_rows": len(X)}
+    def fit(self, rows, holdout):
+        self.tuned_params_[int(holdout)] = {"n_train_rows": len(rows.X)}
         return self
 
 

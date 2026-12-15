@@ -125,3 +125,31 @@ def test_load_params_by_season_accepts_per_holdout_and_refuses_shared():
         load_params_by_season('{"max_depth": 3, "n_estimators": 300}')
     params = {2004: {"max_depth": 2}, 2003: {"max_depth": 3}}
     assert load_params_by_season(dump_params_by_season(params)) == params
+
+
+def test_cal_mask_selects_calibration_rows(training_data, monkeypatch):
+    """An explicit cal_mask replaces the weight >= 1.0 rule (recency
+    weighting leaves no row at weight 1.0)."""
+    import src.models.train as train
+
+    X, y = training_data
+    w = np.full(len(y), 0.5)
+    groups = np.arange(len(y)) % 10
+    # weight rule: no row >= 1.0 -> uncalibrated (identity map)
+    assert train_model(X, y, sample_weight=w, groups=groups).a == 1.0
+    mask = np.zeros(len(y), bool)
+    mask[::2] = True
+    fitted = []
+    real = train.LogisticRegression
+
+    class Spy(real):
+        def fit(self, Xc, yc, *a, **k):
+            fitted.append(len(yc))
+            return super().fit(Xc, yc, *a, **k)
+
+    monkeypatch.setattr(train, "LogisticRegression", Spy)
+    model = train_model(X, y, sample_weight=w, groups=groups, cal_mask=mask)
+    assert fitted == [mask.sum()]
+    assert model.a != 1.0
+    with pytest.raises(ValueError, match="cal_mask"):
+        train_model(X, y, sample_weight=w, groups=groups, cal_mask=mask[:-1])

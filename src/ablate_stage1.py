@@ -1,8 +1,8 @@
-"""Feature ablations for the stage-1 model.
+"""Feature ablations for the production stage-1 model.
 
 Runs LOSO for a baseline and for each dropped feature group (or single
 feature), reusing the per-holdout params from the canonical build
-(output/v4_loso_params_by_season.json) -- each holdout's own params, tuned
+(output/v5_loso_params_by_season.json) -- each holdout's own params, tuned
 without it, so no tuning leak and no 25-minute Optuna rerun per ablation.
 Reports pooled LOSO log loss and chalk bracket points per variant.
 
@@ -23,7 +23,7 @@ import pandas as pd
 
 from src.features.stage1 import build_stage1_features
 from src.models.loso import default_n_jobs, run_loso
-from src.models.stage1 import STAGE1_SEEDS, Stage1XGB, load_params_by_season
+from src.models.stage1 import STAGE1_SEEDS, load_params_by_season, production_model
 from src.score_chalk_brackets import score_pairwise_path
 
 GROUPS = {
@@ -61,7 +61,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--groups", nargs="*")
     p.add_argument("--features", nargs="*")
-    p.add_argument("--params", default="output/v4_loso_params_by_season.json")
+    p.add_argument("--params", default="output/v5_loso_params_by_season.json")
     p.add_argument("--seeds", default=",".join(map(str, STAGE1_SEEDS)))
     p.add_argument("--out", default="output/ablation_stage1.csv")
     args = p.parse_args(argv)
@@ -73,7 +73,7 @@ def main(argv=None) -> int:
 
     rows = []
     for tag, dropped in plan:
-        res = run_loso(fs.without(dropped), Stage1XGB(seeds=seeds, params_by_season=params),
+        res = run_loso(fs.without(dropped), production_model(seeds=seeds, params_by_season=params),
                        verbose=False, n_jobs=default_n_jobs(len(params)))
         rows.append({"ablation": tag, "n_features": len(fs.feature_cols) - len(dropped),
                      "log_loss": res.pooled_log_loss, "accuracy": res.pooled_accuracy,

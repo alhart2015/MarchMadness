@@ -156,3 +156,49 @@ def build_weighted_matchup_data(
     if return_seasons:
         return X, y, w, np.concatenate([s_t, s_s])
     return X, y, w
+
+
+def build_game_rows(feature_matrix: pd.DataFrame, games: pd.DataFrame,
+                    feature_cols: list[str]) -> dict:
+    """Vectorized build_matchup_data plus per-row context.
+
+    Same rows in the same order as build_matchup_data (winner row, then
+    loser row, per game; games whose teams lack a feature row are skipped),
+    returned as a dict of row-aligned arrays:
+      X (DataFrame of <feat>_diff), y, season, day, margin (points from the
+      row team's side; NaN without WScore/LScore), team_a, team_b.
+    """
+    cols = expand_feature_cols(feature_cols)
+    fm = feature_matrix.drop_duplicates(["Season", "TeamID"])
+    pos = pd.Series(np.arange(len(fm)), index=pd.MultiIndex.from_arrays(
+        [fm["Season"].astype(int), fm["TeamID"].astype(int)]))
+    F = fm[feature_cols].to_numpy(float)
+    s = games["Season"].astype(int).to_numpy()
+    iw = pos.reindex(pd.MultiIndex.from_arrays([s, games["WTeamID"].astype(int).to_numpy()])).to_numpy()
+    il = pos.reindex(pd.MultiIndex.from_arrays([s, games["LTeamID"].astype(int).to_numpy()])).to_numpy()
+    ok = ~(np.isnan(iw) | np.isnan(il))
+    g = games[ok]
+    iw, il, n = iw[ok].astype(int), il[ok].astype(int), int(ok.sum())
+
+    X = np.empty((2 * n, len(feature_cols)))
+    X[0::2], X[1::2] = F[iw] - F[il], F[il] - F[iw]
+    if {"WScore", "LScore"} <= set(g.columns):
+        m = (g["WScore"] - g["LScore"]).to_numpy(float)
+    else:
+        m = np.full(n, np.nan)
+    margin = np.empty(2 * n)
+    margin[0::2], margin[1::2] = m, -m
+    w_ids, l_ids = g["WTeamID"].astype(int).to_numpy(), g["LTeamID"].astype(int).to_numpy()
+    team_a, team_b = np.empty(2 * n, int), np.empty(2 * n, int)
+    team_a[0::2], team_a[1::2] = w_ids, l_ids
+    team_b[0::2], team_b[1::2] = l_ids, w_ids
+    day = g["DayNum"].astype(int).to_numpy() if "DayNum" in g.columns else np.zeros(n, int)
+    return {
+        "X": pd.DataFrame(X, columns=cols),
+        "y": np.tile([1, 0], n),
+        "season": np.repeat(g["Season"].astype(int).to_numpy(), 2),
+        "day": np.repeat(day, 2),
+        "margin": margin,
+        "team_a": team_a,
+        "team_b": team_b,
+    }

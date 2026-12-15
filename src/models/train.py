@@ -64,13 +64,15 @@ def train_model(
     groups: np.ndarray | None = None,
     calibrate: bool = True,
     n_cal_splits: int = 5,
+    cal_mask: np.ndarray | None = None,
 ) -> PlattCalibratedXGB:
     """Train a weighted XGBoost classifier with leak-free Platt calibration.
 
     The returned model predicts with the XGB model fit on ALL rows (with
     sample_weight). Platt scaling is fit on out-of-fold predictions for the
-    calibration rows -- tournament rows (weight >= 1.0) when weights are
-    given, otherwise all rows -- from models trained the same way on the
+    calibration rows -- `cal_mask` if given (pass the tournament rows),
+    else rows with weight >= 1.0 when weights are given, else all rows --
+    from models trained the same way on the
     other folds. Folds are GroupKFold over `groups`; pass Season so an
     out-of-fold prediction never comes from a model that saw that season.
     Default groups keep each mirrored pair of rows in one fold.
@@ -91,7 +93,14 @@ def train_model(
     if not calibrate:
         return PlattCalibratedXGB(base_model)
 
-    cal_mask = (w >= 1.0) if sample_weight is not None else np.ones(len(y), bool)
+    if cal_mask is not None:
+        cal_mask = np.asarray(cal_mask, dtype=bool)
+        if len(cal_mask) != len(y):
+            raise ValueError("cal_mask must have one entry per row")
+    elif sample_weight is not None:
+        cal_mask = w >= 1.0
+    else:
+        cal_mask = np.ones(len(y), bool)
     n_splits = min(n_cal_splits, len(np.unique(groups[cal_mask])))
     if n_splits < 2:
         logger.warning("Too few calibration groups (%d); returning uncalibrated model", n_splits)

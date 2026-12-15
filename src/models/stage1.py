@@ -1,21 +1,25 @@
-"""The production stage-1 model: XGBoost, tuned per holdout, seed-averaged.
+"""The production stage-1 model ("v5"): a 50/50 logit blend of
+  - Stage1XGB: XGBoost, tuned per holdout, Platt-calibrated, seed-averaged;
+  - MarginMLP (src/models/mlp.py): an antisymmetric MLP on point margin.
 
-Any model run through src.models.loso.run_loso implements the same small
-interface:
+Any model run through src.models.loso.run_loso implements one method:
 
-    fit(X, y, sample_weight, groups, holdout) -> object with predict_proba(X)
+    fit(rows: TrainingRows, holdout) -> object with predict_proba(X)
 
-X holds the matchup feature diffs (median-filled), y the 0/1 labels,
-sample_weight 1.0 for tournament rows and 0.25 for supplemental ones, and
-groups the Season of each row (use it for any internal CV or calibration:
-nothing fit for a holdout may mix seasons inside a fold). holdout is the
-season being predicted, or None for the forward model.
+rows (src.models.loso.TrainingRows) holds the median-filled matchup diffs
+X, labels y, weights, each row's season (use it as the group for any
+internal CV or calibration: no fold may mix seasons), point margins,
+which rows are tournament games, and the v4 row set for tuning. holdout is
+the season being predicted. predict_proba(X) takes a DataFrame with X's
+columns and returns an (n, 2) array.
 """
 from __future__ import annotations
 
 import json
 
-from src.models.train import train_seed_ensemble
+import numpy as np
+
+from src.models.train import _P_CLIP, train_seed_ensemble
 from src.models.tuning import tune_hyperparameters
 
 # One seed's bracket points vary by ~90 pts; averaging five removes most
@@ -65,18 +69,70 @@ class Stage1XGB:
         self.params = params
         self.tuned_params_: dict = {}
 
-    def fit(self, X, y, sample_weight, groups, holdout=None):
+    def fit(self, rows, holdout):
         if self.params_by_season is not None:
             params = self.params_by_season[int(holdout)]
         elif self.tune_trials:
+            # Tuned on the v4 rows (rows.tune), not the full training set:
+            # re-tuning on the full set scored worse (nn-loop idea 9).
+            X, y, w, groups = rows.tune
             params = tune_hyperparameters(
                 X, y, n_trials=self.tune_trials, random_seed=TUNE_SEED,
-                sample_weight=sample_weight, groups=groups, n_jobs=self.n_threads,
+                sample_weight=w, groups=groups, n_jobs=self.n_threads,
             )
-            self.tuned_params_[holdout if holdout is None else int(holdout)] = params
+            self.tuned_params_[int(holdout)] = params
         else:
             params = self.params  # None -> train_model defaults (+ n_jobs)
         return train_seed_ensemble(
-            X, y, seeds=self.seeds, xgb_params={**(params or {}), "n_jobs": self.n_threads},
-            sample_weight=sample_weight, groups=groups,
+            rows.X, rows.y, seeds=self.seeds, xgb_params={**(params or {}), "n_jobs": self.n_threads},
+            sample_weight=rows.weight, groups=rows.season, cal_mask=rows.is_tourney,
         )
+
+
+class LogitBlend:
+    """Fitted blend: sigmoid of the weighted mean of members' logits."""
+
+    def __init__(self, members, weights):
+        self.members = members
+        self.weights = np.asarray(weights, dtype=float)
+        self.classes_ = np.array([0, 1])
+
+    def predict_proba(self, X) -> np.ndarray:
+        z = 0.0
+        for m, w in zip(self.members, self.weights):
+            p = np.clip(m.predict_proba(X)[:, 1], _P_CLIP, 1 - _P_CLIP)
+            z = z + w * np.log(p / (1 - p))
+        p = 1 / (1 + np.exp(-z))
+        return np.column_stack([1 - p, p])
+
+
+class Stage1Blend:
+    """Fits each member on the same rows; predicts their fixed-weight logit
+    average (weights are fixed, never fit to results). tuned_params_ is the
+    tuning member's (Stage1XGB's)."""
+
+    def __init__(self, members, weights=None):
+        self.members = list(members)
+        self.weights = list(weights or [1 / len(self.members)] * len(self.members))
+        if len(self.weights) != len(self.members) or abs(sum(self.weights) - 1) > 1e-9:
+            raise ValueError("one weight per member, summing to 1")
+
+    @property
+    def tuned_params_(self) -> dict:
+        for m in self.members:
+            if hasattr(m, "tuned_params_"):
+                return m.tuned_params_
+        return {}
+
+    def fit(self, rows, holdout):
+        return LogitBlend([m.fit(rows, holdout) for m in self.members], self.weights)
+
+
+def production_model(seeds=STAGE1_SEEDS, tune_trials: int | None = TUNE_TRIALS,
+                     params_by_season: dict[int, dict] | None = None) -> Stage1Blend:
+    """The production stage-1 model: 50/50 Stage1XGB + MarginMLP."""
+    from src.models.mlp import MarginMLP
+    return Stage1Blend([
+        Stage1XGB(seeds=seeds, tune_trials=tune_trials, params_by_season=params_by_season),
+        MarginMLP(seeds=seeds),
+    ])

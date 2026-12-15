@@ -1,13 +1,13 @@
-"""Build the canonical stage-1 (v4) LOSO pairwise frame.
+"""Build the canonical stage-1 (v5) LOSO pairwise frame.
 
-22-season leave-one-season-out: inside each holdout, hyperparameters are
-tuned once on the training seasons (nested Optuna), then one model per seed
-in STAGE1_SEEDS is fit (season-grouped Platt calibration) and their
-probabilities averaged. Writes every pair in each held-out field, plus the
-per-holdout params (reuse them via ablate_stage1 --params for leak-free
-fast reruns).
+22-season leave-one-season-out of the production model
+(src.models.stage1.production_model): inside each holdout, the XGB
+member's hyperparameters are tuned on the training seasons (nested Optuna),
+then both members are fit per seed in STAGE1_SEEDS and blended. Writes
+every pair in each held-out field, plus the per-holdout XGB params (reuse
+them via ablate_stage1 --params for leak-free fast reruns).
 
-Usage (~3 min on a many-core machine; ~25 min with --jobs 1):
+Usage (~10 min on a many-core machine with a CUDA GPU):
     python -m src.build_stage1_pairwise
     python -m src.build_stage1_pairwise --seeds 42,43 --out output/x.csv
 """
@@ -18,22 +18,22 @@ from pathlib import Path
 
 from src.features.stage1 import build_stage1_features
 from src.models.loso import default_n_jobs, run_loso
-from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, Stage1XGB, dump_params_by_season
+from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, dump_params_by_season, production_model
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--seeds", default=",".join(map(str, STAGE1_SEEDS)))
     parser.add_argument("--tune-trials", type=int, default=TUNE_TRIALS)
-    parser.add_argument("--out", default="output/pairwise_v4.csv")
-    parser.add_argument("--params-out", default="output/v4_loso_params_by_season.json")
+    parser.add_argument("--out", default="output/pairwise_v5.csv")
+    parser.add_argument("--params-out", default="output/v5_loso_params_by_season.json")
     parser.add_argument("--jobs", type=int, default=None,
                         help="parallel holdout processes (default: one per holdout, "
                              "2 cores each); 1 = serial")
     args = parser.parse_args(argv)
     seeds = [int(s) for s in args.seeds.split(",") if s.strip()]
 
-    model = Stage1XGB(seeds=seeds, tune_trials=args.tune_trials)
+    model = production_model(seeds=seeds, tune_trials=args.tune_trials)
     fs = build_stage1_features()
     n_seasons = fs.tourney["Season"].nunique()
     jobs = args.jobs if args.jobs is not None else default_n_jobs(n_seasons)

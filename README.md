@@ -6,11 +6,14 @@ secondarily, Kaggle March Machine Learning Mania submissions.
 
 ## Model
 
-XGBoost on symmetric matchup pairs over 67 team-season features: custom
+A 50/50 blend of XGBoost and an antisymmetric neural net trained on point
+margin, over symmetric matchup pairs of 67 team-season features: custom
 opponent-adjusted efficiency, four factors, rolling and late-season form,
 Massey ordinals, KenPom/Barttorvik aggregates, coach history, and
 pre-tournament Vegas aggregates. Trained on tournament games plus
-down-weighted late-season games, Platt-calibrated, five seeds averaged.
+down-weighted regular-season games between tournament teams (the
+predicted season's own included), recent seasons weighted more; five
+seeds per model.
 
 Evaluated with leave-one-season-out (LOSO) cross validation over 22
 tournaments (2003-2025, no 2020); hyperparameters and calibration are fit
@@ -21,7 +24,8 @@ inside each holdout, so no season is scored by a model tuned on it.
 | Frame | Bracket pts (22 seasons) | Tourney log loss |
 |---|---|---|
 | Vegas closing lines | -- | 0.545 |
-| **Model (production)** | **1931** | **0.5545** (acc 70.8%) |
+| XGBoost alone ("v4", until Dec 2026) | 1931 | 0.5545 (acc 70.8%) |
+| **Model (production, "v5")** | **1962** | **0.5461** (acc 70.7%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.
@@ -45,11 +49,12 @@ tar -xzf data/training_data.tar.gz -C data/raw/
 ## Pipeline
 
 ```bash
-python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v4.csv (~3 min)
+python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v5.csv (~10 min, CUDA GPU)
 python -m src.predict_season          # forecast config's predict_season -> output/forecast_<S>/
 ```
 
-The forecast trains on every season before the target and needs the
+The forecast trains on every tournament before the target (and regular
+seasons through the target's) and needs the
 target's seeds (released on Selection Sunday). Outputs: `pairwise.csv`,
 `chalk_bracket.csv`, `advancement.csv` (P(reach each stage), Monte
 Carlo), `params.json`. Run it for a past season to backtest.
@@ -58,7 +63,7 @@ Carlo), `params.json`. Run it for a past season to backtest.
 
 - `src/ingest/` -- raw data loading, team-name resolution
 - `src/features/` -- feature computation; `stage1.py` assembles the model's feature set
-- `src/models/` -- `loso.py` (model-agnostic LOSO harness), `stage1.py` (production XGB), training/tuning
+- `src/models/` -- `loso.py` (model-agnostic LOSO harness), `stage1.py` (production blend, XGB), `mlp.py` (neural net), training/tuning
 - `src/bracket/` -- tournament simulation and bracket strategies
 - `src/build_stage1_pairwise.py` -- builds the canonical LOSO frame; `src/score_chalk_brackets.py` -- bracket-points metric
 - `src/ablate_stage1.py` -- feature ablations

@@ -34,15 +34,17 @@ as a leak until shown otherwise.
   the pairwise probabilities, so **calibration matters again** -- log
   loss is the secondary model metric, not an irrelevant one.
 
-Honest baselines (locked env, 2026-12-14, 22 seasons 2003-2025 excl. 2020):
+Honest baselines (locked env, 22 seasons 2003-2025 excl. 2020; v5 on
+seeds 47-51: 0.5464, 2003 pts, ECE 0.021):
 
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
 | Vegas closing lines | -- | 0.545 | 0.029 |
-| **Stage 1 "v4" (`pairwise_v4.csv`, production)** | **1931** | **0.5545** (acc 70.8%) | 0.024 |
+| Stage 1 "v4" (XGB alone; retired 2026-12-15) | 1931 | 0.5545 (acc 70.8%) | 0.024 |
+| **Stage 1 "v5" (`pairwise_v5.csv`, production)** | **1962** | **0.5461** (acc 70.7%) | 0.030 |
 
-**Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moves
-bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
+**Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moved
+v4 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
 and prefer log loss (stable to ~0.001) for model selection.
 
 **Stage 2 and v13 are retired** (2026-12-14). v13's +179 was a property
@@ -53,31 +55,36 @@ Their code, and every closed experiment driver, was deleted 2026-12-14;
 
 ## Production pipeline
 
-Production is stage 1 alone ("v4"): XGB on 67 team-season feature diffs,
-weighted tournament + late-season games, season-grouped slope-only Platt
-calibration, hyperparameters tuned inside each LOSO holdout, five seeds
-(`STAGE1_SEEDS`) averaged.
+Production is stage 1 alone ("v5", 2026-12-15): a fixed 50/50 logit blend
+of XGB (per-holdout Optuna tuning on the v4 rows, slope-only Platt on
+tournament rows, five seeds) and an antisymmetric MLP trained on point
+margin (five seeds), over 67 team-season feature diffs. Training rows:
+tournament games plus every regular-season game between seeded teams --
+the target season's own included, up to Selection Sunday -- weighted by
+kind (1 / 0.25) and recency (exp(-|season - target| / 10)).
+Spec: `docs/superpowers/specs/2026-12-15-v5-blend.md`.
 
 | Module | Role |
 |---|---|
 | `src/ingest/raw.py`, `src/ingest/team_mapping.py` | Load raw data; resolve KenPom/Vegas names to `TeamID` |
 | `src/features/stage1.py` | `build_stage1_features()` -> `FeatureSet` (matrix, 67 feature cols, games, top-80 sets) |
 | `src/features/{team_season,vegas,late_season,coach,...}.py` | The feature computations |
-| `src/models/loso.py` | `run_loso(features, model)`: model-agnostic LOSO, pairwise frame + per-season metrics |
-| `src/models/stage1.py` | `Stage1XGB` (the production model) and the model interface any new model implements |
+| `src/models/loso.py` | `training_rows` (the row policy), `fit_on_seasons`, `run_loso(features, model)`: model-agnostic LOSO |
+| `src/models/stage1.py` | `production_model()`, `Stage1XGB`, `Stage1Blend`, and the model interface |
+| `src/models/mlp.py` | `MarginMLP` (torch; GPU when available) |
 | `src/score_chalk_brackets.py` | The bracket-points metric |
 
-A new model class is a `fit(X, y, sample_weight, groups, holdout)` object
-passed to `run_loso`; it sees exactly the production features, splits and
-weights.
+A new model class is a `fit(rows: TrainingRows, holdout)` object passed
+to `run_loso`; it sees exactly the production features, rows and weights.
 
 | Output (force-added) | Producer | Runtime |
 |---|---|---|
-| `output/pairwise_v4.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~3 min (holdouts in parallel; ~25 min with `--jobs 1`) |
-| `output/v4_loso_params_by_season.json` (per-holdout tuned params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
+| `output/pairwise_v5.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~10 min (holdouts in parallel, MLP on the GPU) |
+| `output/v5_loso_params_by_season.json` (per-holdout tuned XGB params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
 
 Forecast: `python -m src.predict_season [--season S]` (default
-`seasons.predict_season`) trains on seasons strictly before S, through
+`seasons.predict_season`) trains on tournaments strictly before S (plus
+regular seasons through S's), through
 the same `fit_on_seasons` as LOSO, and writes `output/forecast_S/`
 (pairwise, chalk bracket, Monte Carlo advancement). It needs S's seeds
 (Selection Sunday). `--season 2025` is a backtest and prints its own
@@ -89,7 +96,8 @@ and nothing can regenerate them (#45 replaces it).
 
 - Env: `python -m venv .venv && .venv/Scripts/python -m pip install -r requirements-lock.txt -e .`
   The lock includes PyTorch 2.14.1+cu130 (from the PyTorch index it names)
-  for the RTX 5090; XGBoost artifacts don't use it.
+  for the RTX 5090; the production MLP trains on it (CPU fallback gives
+  different, non-canonical numbers).
   Artifacts are byte-reproducible only inside the locked env. An
   intentional upgrade regenerates the lock and every canonical artifact
   in the same PR.
@@ -102,7 +110,9 @@ and nothing can regenerate them (#45 replaces it).
 
 - **LOSO is the only evaluation split** for tournament games -- and that
   includes hyperparameter tuning and calibration: nothing fit for season
-  S may see season S. Never shuffle k-fold over matchup rows: the two
+  S may see S's tournament, or anything after S's Selection Sunday
+  (S's own regular season is fair game: a forecast has it). Tuning rows
+  exclude S entirely. Never shuffle k-fold over matchup rows: the two
   mirrored rows of one game must stay in the same fold. Pass Season as
   `groups` to `train_model` / `tune_hyperparameters`.
 - **No information from on or after the predicted game.** Any Vegas- or
