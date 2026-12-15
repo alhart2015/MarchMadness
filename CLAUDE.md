@@ -39,7 +39,7 @@ Honest baselines (locked env, 2026-12-14, 22 seasons 2003-2025 excl. 2020):
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
 | Vegas closing lines | -- | 0.545 | 0.029 |
-| **Stage 1 "v4" (`pairwise_v4.csv`, production)** | **1964** | **0.556** (acc 70.0%) | 0.021 |
+| **Stage 1 "v4" (`pairwise_v4.csv`, production)** | **1931** | **0.5545** (acc 70.8%) | 0.024 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moves
 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
@@ -111,8 +111,10 @@ and nothing can regenerate them (#45 replaces it).
   `src/models/matchup.py`. Extend it; don't rebuild pairs elsewhere.
 - **Kaggle `TeamID` is the only join key.** External names (Vegas,
   KenPom, Barttorvik) are resolved to `TeamID` at the ingest boundary --
-  `src/ingest/team_mapping.py` with `data/team_name_overrides.csv` is the
-  intended single resolver. `Season` is the integer year the season ends.
+  `TeamResolver` in `src/ingest/team_mapping.py` is the single resolver.
+  It never fuzzy-matches: an unknown name raises, and the fix is a verified
+  row in `data/team_name_overrides.csv` (blank TeamID = not Division I).
+  `Season` is the integer year the season ends.
 - **Config through `src/config.py`** (`data_path`, `first_season`,
   `predict_season`, `round_scoring`); never hardcode data paths, seasons,
   or scoring weights. Model hyperparameters belong in code, not config.

@@ -21,7 +21,7 @@ inside each holdout, so no season is scored by a model tuned on it.
 | Frame | Bracket pts (22 seasons) | Tourney log loss |
 |---|---|---|
 | Vegas closing lines | -- | 0.545 |
-| **Model (production)** | **1964** | **0.556** (acc 70.0%) |
+| **Model (production)** | **1931** | **0.5545** (acc 70.8%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.

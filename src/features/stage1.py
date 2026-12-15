@@ -24,9 +24,9 @@ from src.features.late_season import (
     compute_vegas_trend,
 )
 from src.features.team_season import compute_base_features
-from src.features.vegas import build_vegas_team_records, compute_vegas_features, resolve_vegas_names
+from src.features.vegas import build_vegas_team_records, compute_vegas_features
 from src.ingest.raw import filter_vegas_to_pre_tournament, load_raw_data, load_vegas_lines
-from src.ingest.team_mapping import build_kenpom_to_kaggle_map
+from src.ingest.team_mapping import TeamResolver, resolve_kenpom_ids, resolve_vegas_names
 from src.models.matchup import build_weighted_matchup_data, expand_feature_cols
 
 SUPPLEMENTAL_WEIGHT = 0.25
@@ -78,13 +78,14 @@ def numeric_feature_cols(fm: pd.DataFrame) -> list[str]:
 def build_stage1_features(verbose: bool = True) -> FeatureSet:
     say = print if verbose else (lambda *a, **k: None)
     data = load_raw_data()
-    kp_to_kaggle = build_kenpom_to_kaggle_map(data["kenpom"], data["teams"], data["spellings"])
+    resolver = TeamResolver.from_data(data)
+    kp_to_kaggle = resolve_kenpom_ids(data["kenpom"], resolver)
     fm = compute_base_features(data, kp_to_kaggle)
     say(f"[features] base: {len(fm):,} seeded team-seasons")
 
     # Vegas aggregates, from pre-tournament lines only.
     vegas = filter_vegas_to_pre_tournament(load_vegas_lines())
-    names = resolve_vegas_names(vegas, data["teams"], data["spellings"])
+    names = resolve_vegas_names(vegas, resolver)
     fm = fm.merge(compute_vegas_features(vegas, names), on=["TeamID", "Season"], how="left")
     vegas_records = build_vegas_team_records(vegas, names)
 
