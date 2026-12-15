@@ -10,6 +10,22 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-15 -- Coach features misread the 2021 schedule (#67)
+
+The 2021 tournament ran on shifted days (136-148 before the Final Four),
+but the coach features used the usual day table. Sweet 16 wins counted as
+Final Fours (USC, Michigan, Oregon St, Arkansas) and 12 games were
+skipped. 2021 now has its own table, and a tournament day in no round
+raises instead of being skipped. Four coach features changed, on at most
+47 team-seasons, all 2022-2026. Neutral, as expected (23 seasons):
+
+| Seeds | LL before -> after | ECE | Brkt |
+|---|---|---|---|
+| 42-46 (canonical) | 0.5432 -> 0.5431 | 0.022 -> 0.021 | 2063 -> 2067 |
+| 47-51 | 0.5435 -> 0.5437 | 0.019 -> 0.022 | 2086 -> 2086 |
+
+On 2003-2025 alone the canonical frame stays at 0.5461, 1964 brkt.
+
 ## Done 2026-12-15 -- 2026 tournament results; coach-feature leak fix
 
 2026 results added (`data/tourney_results_2026.csv`, provenance in

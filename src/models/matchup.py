@@ -12,39 +12,10 @@ History:
     supplemental regular-season). 22-season delta: -10 pts vs v4. CV log
     loss flat (0.4384 -> 0.4387). The model could not extract round-
     conditional signal from the existing features. Reverted.
-
-The day_to_round helper is kept here for any future iteration that wants
-to do per-round prediction infrastructure (rather than per-round training
-features).
 """
 
 import numpy as np
 import pandas as pd
-
-
-def day_to_round(day_num) -> int:
-    """Map Kaggle DayNum to the tournament round number.
-
-    1 = R64, 2 = R32, 3 = S16, 4 = E8, 5 = F4, 6 = Champ.
-    Returns 0 for play-ins / regular-season / unknown days.
-    """
-    try:
-        d = int(day_num)
-    except (TypeError, ValueError):
-        return 0
-    if 136 <= d <= 137:
-        return 1
-    if 138 <= d <= 139:
-        return 2
-    if 143 <= d <= 144:
-        return 3
-    if 145 <= d <= 146:
-        return 4
-    if d == 152:
-        return 5
-    if d == 154:
-        return 6
-    return 0
 
 
 def expand_feature_cols(feature_cols: list[str]) -> list[str]:

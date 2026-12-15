@@ -1,7 +1,8 @@
 """Coach career features are as-of the prior season, per coach."""
 import pandas as pd
+import pytest
 
-from src.features.coach import compute_coach_features
+from src.features.coach import compute_coach_features, day_to_round
 
 
 def _games(rows):
@@ -51,3 +52,33 @@ def test_unplayed_season_gets_features_from_the_seeds():
     a, b = _row(f, 2012, 1), _row(f, 2012, 2)
     assert (a.coach_career_games, a.coach_career_wins, a.coach_career_seasons) == (3, 2, 2)
     assert (b.coach_career_games, b.coach_career_wins, b.coach_career_seasons) == (3, 1, 2)
+
+
+def test_2021_rounds_follow_its_own_schedule():
+    """In 2021 day 145 was the Sweet 16 and day 147 the Elite Eight, so only
+    the day-147 winner reached the Final Four."""
+    coaches = COACHES.assign(Season=COACHES.Season + 11)
+    seeds = SEEDS.assign(Season=SEEDS.Season + 11)
+    s16 = compute_coach_features(_games([(2021, 145, 1, 2)]), coaches, seeds)
+    e8 = compute_coach_features(_games([(2021, 147, 1, 2)]), coaches, seeds)
+    assert _row(s16, 2022, 1).coach_career_f4_apps == 0
+    assert _row(e8, 2022, 1).coach_career_f4_apps == 1
+    assert _row(e8, 2022, 1).coach_career_games == 1
+
+
+def test_game_on_a_day_in_no_round_raises():
+    with pytest.raises(ValueError, match="2010: tournament game on day 141"):
+        compute_coach_features(_games([(2010, 141, 1, 2)]), COACHES, SEEDS)
+
+
+def test_every_real_tournament_has_full_rounds():
+    """Each season's games, read through day_to_round, halve from 32 to 1."""
+    from src.config import data_path
+    from src.ingest.raw import load_tourney_results
+
+    if not (data_path("mania_dir") / "MNCAATourneyCompactResults.csv").exists():
+        pytest.skip("raw data missing -- tar -xzf data/training_data.tar.gz -C data/raw/")
+    for season, g in load_tourney_results().groupby("Season"):
+        counts = pd.Series([day_to_round(season, d) for d in g.DayNum]).value_counts()
+        r64 = 31 if season == 2021 else 32  # VCU-Oregon was a no-contest
+        assert [counts[r] for r in range(1, 7)] == [r64, 16, 8, 4, 2, 1], season
