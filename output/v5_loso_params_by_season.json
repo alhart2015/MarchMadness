@@ -1,0 +1,158 @@
+{
+  "by_season": {
+    "2003": {
+      "n_estimators": 300,
+      "max_depth": 4,
+      "learning_rate": 0.01884927498865089,
+      "subsample": 0.8866436477128716,
+      "colsample_bytree": 0.6051651092787836
+    },
+    "2004": {
+      "n_estimators": 452,
+      "max_depth": 3,
+      "learning_rate": 0.010277104278418691,
+      "subsample": 0.7304256074788864,
+      "colsample_bytree": 0.95499755946936
+    },
+    "2005": {
+      "n_estimators": 474,
+      "max_depth": 3,
+      "learning_rate": 0.010344791766240915,
+      "subsample": 0.8649959705012217,
+      "colsample_bytree": 0.9435204699813868
+    },
+    "2006": {
+      "n_estimators": 243,
+      "max_depth": 3,
+      "learning_rate": 0.019179009798266502,
+      "subsample": 0.8555499573148284,
+      "colsample_bytree": 0.6800820812798173
+    },
+    "2007": {
+      "n_estimators": 302,
+      "max_depth": 3,
+      "learning_rate": 0.011072880290811344,
+      "subsample": 0.8283285283263639,
+      "colsample_bytree": 0.9848233413836257
+    },
+    "2008": {
+      "n_estimators": 236,
+      "max_depth": 2,
+      "learning_rate": 0.01989480891538251,
+      "subsample": 0.8701985342307692,
+      "colsample_bytree": 0.9607067186800029
+    },
+    "2009": {
+      "n_estimators": 314,
+      "max_depth": 3,
+      "learning_rate": 0.018227915408977034,
+      "subsample": 0.7113430288993976,
+      "colsample_bytree": 0.8562170829047614
+    },
+    "2010": {
+      "n_estimators": 289,
+      "max_depth": 3,
+      "learning_rate": 0.016260842557531328,
+      "subsample": 0.9010426236059491,
+      "colsample_bytree": 0.7403962092591645
+    },
+    "2011": {
+      "n_estimators": 431,
+      "max_depth": 3,
+      "learning_rate": 0.018575771767262005,
+      "subsample": 0.8917263219711749,
+      "colsample_bytree": 0.7522598248048693
+    },
+    "2012": {
+      "n_estimators": 476,
+      "max_depth": 3,
+      "learning_rate": 0.011446894426835998,
+      "subsample": 0.8670468468129254,
+      "colsample_bytree": 0.887182139471413
+    },
+    "2013": {
+      "n_estimators": 468,
+      "max_depth": 4,
+      "learning_rate": 0.010364656031179054,
+      "subsample": 0.8170538562334054,
+      "colsample_bytree": 0.8733144971884568
+    },
+    "2014": {
+      "n_estimators": 327,
+      "max_depth": 5,
+      "learning_rate": 0.010340083951397199,
+      "subsample": 0.7519622322013747,
+      "colsample_bytree": 0.6126957887402875
+    },
+    "2015": {
+      "n_estimators": 264,
+      "max_depth": 2,
+      "learning_rate": 0.017599453134796356,
+      "subsample": 0.8138587549745377,
+      "colsample_bytree": 0.924492452726489
+    },
+    "2016": {
+      "n_estimators": 453,
+      "max_depth": 3,
+      "learning_rate": 0.011665061333372424,
+      "subsample": 0.7097939893129923,
+      "colsample_bytree": 0.9452241228526976
+    },
+    "2017": {
+      "n_estimators": 397,
+      "max_depth": 3,
+      "learning_rate": 0.01447639993676867,
+      "subsample": 0.8172879383814061,
+      "colsample_bytree": 0.8814585565795999
+    },
+    "2018": {
+      "n_estimators": 487,
+      "max_depth": 3,
+      "learning_rate": 0.010311917681113076,
+      "subsample": 0.8565011775278185,
+      "colsample_bytree": 0.847676539686706
+    },
+    "2019": {
+      "n_estimators": 400,
+      "max_depth": 3,
+      "learning_rate": 0.018293448309745445,
+      "subsample": 0.7522127080589837,
+      "colsample_bytree": 0.6884354744096277
+    },
+    "2021": {
+      "n_estimators": 461,
+      "max_depth": 3,
+      "learning_rate": 0.012492425646764161,
+      "subsample": 0.8525581755130149,
+      "colsample_bytree": 0.6683715691404202
+    },
+    "2022": {
+      "n_estimators": 397,
+      "max_depth": 3,
+      "learning_rate": 0.01447639993676867,
+      "subsample": 0.8346152163395774,
+      "colsample_bytree": 0.8814585565795999
+    },
+    "2023": {
+      "n_estimators": 462,
+      "max_depth": 3,
+      "learning_rate": 0.010277104278418691,
+      "subsample": 0.7224428140004274,
+      "colsample_bytree": 0.95499755946936
+    },
+    "2024": {
+      "n_estimators": 322,
+      "max_depth": 4,
+      "learning_rate": 0.01345391474521749,
+      "subsample": 0.7075657325344258,
+      "colsample_bytree": 0.6735479747899882
+    },
+    "2025": {
+      "n_estimators": 329,
+      "max_depth": 4,
+      "learning_rate": 0.01536401667861725,
+      "subsample": 0.8786605707627372,
+      "colsample_bytree": 0.8184319395349823
+    }
+  }
+}
