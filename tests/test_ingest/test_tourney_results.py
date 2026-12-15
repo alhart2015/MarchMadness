@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from src.config import extra_tourney_results_paths
+from src.ingest import raw
 from src.ingest.raw import COMPACT_COLS, validate_extra_tourney_results
 
 SEEDS = pd.DataFrame({"Season": [2030] * 4 + [2029] * 2,
@@ -36,10 +37,33 @@ def test_season_the_bundle_already_has_raises():
     ([[2030, 136, 1, 70, 4, 60, "N", 0], [2030, 136, 2, 66, 3, 64, "N", 0],
       [2030, 138, 1, 80, 4, 75, "N", 0]], "loses twice"),
     ([[2030, 136, 1, 70, 4, 60, "N", 0], [2030, 136, 2, 66, 3, 64, "N", 0]], "2 unbeaten teams"),
+    # A first-round game is missing: its loser appears nowhere else.
+    ([[2030, 136, 2, 66, 3, 64, "N", 0], [2030, 138, 1, 80, 2, 75, "N", 0]],
+     "without a game \\[4\\].*2 games for 4 seeded teams"),
+    # The final on a day between rounds, then on a first-round day.
+    ([[2030, 136, 1, 70, 4, 60, "N", 0], [2030, 136, 2, 66, 3, 64, "N", 0],
+      [2030, 140, 1, 80, 2, 75, "N", 0]], "DayNum in no round \\[140\\]"),
+    ([[2030, 136, 1, 70, 4, 60, "N", 0], [2030, 136, 2, 66, 3, 64, "N", 0],
+      [2030, 137, 1, 80, 2, 75, "N", 0]], "games per round"),
+    # Right number of games per round, but a semifinal and the final swapped.
+    ([[2030, 138, 1, 70, 4, 60, "N", 0], [2030, 136, 2, 66, 3, 64, "N", 0],
+      [2030, 136, 1, 80, 2, 75, "N", 0]], "twice in a round \\[2\\]"),
 ])
 def test_malformed_results_raise(rows, msg):
     with pytest.raises(ValueError, match=msg):
         validate_extra_tourney_results(_extra(rows), BUNDLE, SEEDS)
+
+
+def test_season_in_two_extra_files_raises(tmp_path, monkeypatch):
+    BUNDLE.to_csv(tmp_path / "MNCAATourneyCompactResults.csv", index=False)
+    SEEDS.to_csv(tmp_path / "MNCAATourneySeeds.csv", index=False)
+    monkeypatch.setattr(raw, "data_path", lambda key: tmp_path)
+    a, b = tmp_path / "a.csv", tmp_path / "b.csv"
+    _extra().to_csv(a, index=False)
+    _extra().to_csv(b, index=False)
+    assert len(raw.load_tourney_results(extra_paths=[a])) == len(BUNDLE) + 3
+    with pytest.raises(ValueError, match="season 2030 is in both"):
+        raw.load_tourney_results(extra_paths=[a, b])
 
 
 def test_wrong_columns_raise():
