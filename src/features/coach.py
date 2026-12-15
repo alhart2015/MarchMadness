@@ -96,17 +96,17 @@ def compute_coach_features(
     # Champion = won a round-6 game (the championship final).
     season_agg["champ"] = (season_agg["max_won_round"].fillna(0) >= 6).astype(int)
 
-    # Cumulative-through-prior-season: shift by one season per coach.
+    # Cumulative through the prior season, per coach: the inclusive running
+    # sum minus the season itself. (A bare .shift(1) after the groupby
+    # cumsum crossed coach boundaries -- each coach's first season got the
+    # previous coach's career totals, future seasons included; fixed
+    # 2026-12-15.)
     season_agg = season_agg.sort_values(["CoachName", "Season"]).reset_index(drop=True)
     cum_cols = ["games", "wins", "f4_app", "champ"]
     for c in cum_cols:
         season_agg[f"cum_{c}"] = (
-            season_agg.groupby("CoachName")[c]
-            .cumsum()
-            .shift(1)
-            .fillna(0)
-            .astype(int)
-        )
+            season_agg.groupby("CoachName")[c].cumsum() - season_agg[c]
+        ).astype(int)
     # Cumulative count of distinct prior tournament-appearance seasons.
     season_agg["cum_seasons"] = (
         season_agg.groupby("CoachName").cumcount()
