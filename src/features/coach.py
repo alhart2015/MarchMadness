@@ -25,6 +25,7 @@ Notes:
     145-146 -> E8  (round 4)
     152     -> F4  (round 5)
     154     -> Champ (round 6)
+  2021 (one site, after COVID) ran on its own days; see DAY_TO_ROUND_2021.
   A coach's "F4 apps" = seasons with rounds_won >= 4 (reached the F4).
 """
 import pandas as pd
@@ -39,10 +40,21 @@ DAY_TO_ROUND = [
     (152, 152, 5),  # F4
     (154, 154, 6),  # Champ
 ]
+DAY_TO_ROUND_2021 = [
+    (136, 136, 0),  # First Four
+    (137, 138, 1),  # R64
+    (139, 140, 2),  # R32
+    (145, 146, 3),  # S16
+    (147, 148, 4),  # E8
+    (152, 152, 5),  # F4
+    (154, 154, 6),  # Champ
+]
 
 
-def day_to_round(day):
-    for lo, hi, r in DAY_TO_ROUND:
+def day_to_round(season, day):
+    """Tournament round of a game on DayNum `day` of `season`, or None if
+    that day belongs to no round."""
+    for lo, hi, r in DAY_TO_ROUND_2021 if season == 2021 else DAY_TO_ROUND:
         if lo <= day <= hi:
             return r
     return None
@@ -78,9 +90,10 @@ def compute_coach_features(
     records = []
     for _, g in tourney_results.iterrows():
         season = int(g["Season"])
-        rnd = day_to_round(int(g["DayNum"]))
+        rnd = day_to_round(season, int(g["DayNum"]))
         if rnd is None:
-            continue
+            raise ValueError(f"{season}: tournament game on day {g['DayNum']}, which is in no "
+                             "round; add that season's schedule to src/features/coach.py")
         records.append({"Season": season, "TeamID": int(g["WTeamID"]), "won": 1, "round": rnd})
         records.append({"Season": season, "TeamID": int(g["LTeamID"]), "won": 0, "round": rnd})
     games_df = pd.DataFrame(records, columns=["Season", "TeamID", "won", "round"])

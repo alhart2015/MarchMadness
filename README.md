@@ -27,7 +27,7 @@ inside each holdout, so no season is scored by a model tuned on it.
 | Vegas closing lines | -- | 0.545 |
 | XGBoost alone ("v4", until Dec 2026) | 1931 | 0.5545 (acc 70.8%) |
 | **Model (production, "v5")** | **1964** | **0.5461** (acc 70.9%) |
-| Model, with 2026 (23 seasons) | 2063 | 0.5432 (acc 71.0%) |
+| Model, with 2026 (23 seasons) | 2067 | 0.5431 (acc 71.1%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.

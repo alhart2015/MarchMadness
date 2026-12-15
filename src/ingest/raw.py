@@ -67,8 +67,9 @@ def validate_extra_tourney_results(extra: pd.DataFrame, bundle: pd.DataFrame,
 
 def _round_day_problems(games: pd.DataFrame) -> list[str]:
     """What is wrong with one season's DayNums. Coach features read a game's
-    round off its day and skip days that belong to no round."""
-    rounds = games["DayNum"].map(day_to_round)
+    round off its day."""
+    season = int(games["Season"].iloc[0])
+    rounds = games["DayNum"].map(lambda day: day_to_round(season, day))
     if rounds.isna().any():
         return [f"DayNum in no round {sorted(set(games.loc[rounds.isna(), 'DayNum']))}"]
     problems = []
