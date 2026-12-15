@@ -18,6 +18,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Neural-net experiments (#52). The lock pins the CUDA 13.0 build; a bare
+# `pip install torch` on Windows gets the CPU-only wheel.
+nn = [
+    "torch>=2.9",
+]
 dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",

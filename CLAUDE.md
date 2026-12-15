@@ -88,6 +88,8 @@ and nothing can regenerate them (#45 replaces it).
 ## Setup
 
 - Env: `python -m venv .venv && .venv/Scripts/python -m pip install -r requirements-lock.txt -e .`
+  The lock includes PyTorch 2.14.1+cu130 (from the PyTorch index it names)
+  for the RTX 5090; XGBoost artifacts don't use it.
   Artifacts are byte-reproducible only inside the locked env. An
   intentional upgrade regenerates the lock and every canonical artifact
   in the same PR.
