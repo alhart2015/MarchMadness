@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config import data_path
+from src.config import data_path, extra_tourney_results_paths
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +21,57 @@ MASSEY_SYSTEMS = ["POM", "SAG", "MOR", "WOL", "DOL", "COL", "RPI"]
 # First Four day in Kaggle's DayNum convention: everything from here on is
 # NCAA tournament.
 TOURNAMENT_START_DAYNUM = 134
+COMPACT_COLS = ["Season", "DayNum", "WTeamID", "WScore", "LTeamID", "LScore", "WLoc", "NumOT"]
+
+
+def validate_extra_tourney_results(extra: pd.DataFrame, bundle: pd.DataFrame,
+                                   seeds: pd.DataFrame, source="extra results") -> pd.DataFrame:
+    """Check hand-added tournament results before they join the bundle's:
+    compact schema, seasons the bundle lacks, tournament days, real
+    winners, every team seeded, and a single-elimination shape (no team
+    loses twice; one unbeaten champion per season)."""
+    if list(extra.columns) != COMPACT_COLS:
+        raise ValueError(f"{source}: columns must be {COMPACT_COLS}, got {list(extra.columns)}")
+    overlap = set(extra["Season"]) & set(bundle["Season"])
+    if overlap:
+        raise ValueError(f"{source}: the bundle already has seasons {sorted(overlap)}; "
+                         "remove them from data.tourney_results_extra")
+    problems = []
+    if (extra["DayNum"] < TOURNAMENT_START_DAYNUM).any():
+        problems.append(f"DayNum before {TOURNAMENT_START_DAYNUM}")
+    if (extra["WScore"] <= extra["LScore"]).any():
+        problems.append("WScore <= LScore")
+    if extra.duplicated(["Season", "WTeamID", "LTeamID"]).any():
+        problems.append("duplicate games")
+    for season, g in extra.groupby("Season"):
+        seeded = set(seeds.loc[seeds["Season"] == season, "TeamID"])
+        teams = set(g["WTeamID"]) | set(g["LTeamID"])
+        if teams - seeded:
+            problems.append(f"{season}: unseeded teams {sorted(teams - seeded)}")
+        if g["LTeamID"].value_counts().max() > 1:
+            problems.append(f"{season}: a team loses twice")
+        if len(teams - set(g["LTeamID"])) != 1:
+            problems.append(f"{season}: {len(teams - set(g['LTeamID']))} unbeaten teams")
+    if problems:
+        raise ValueError(f"{source}: " + "; ".join(problems))
+    return extra
+
+
+def load_tourney_results(detailed: bool = False, extra_paths=None) -> pd.DataFrame:
+    """NCAA tournament results: the Mania bundle's (compact, or detailed box
+    scores), plus validated results for seasons it lacks
+    (config data.tourney_results_extra; their box-score columns are NaN).
+    Every reader of tournament results goes through this."""
+    mania = data_path("mania_dir")
+    compact = pd.read_csv(mania / "MNCAATourneyCompactResults.csv")
+    base = pd.read_csv(mania / "MNCAATourneyDetailedResults.csv") if detailed else compact
+    paths = extra_tourney_results_paths() if extra_paths is None else extra_paths
+    if not paths:
+        return base
+    seeds = pd.read_csv(mania / "MNCAATourneySeeds.csv")
+    extras = [validate_extra_tourney_results(pd.read_csv(p), compact, seeds, source=Path(p).name)
+              for p in paths]
+    return pd.concat([base, *extras], ignore_index=True)
 
 
 def load_raw_data() -> dict:
@@ -34,7 +85,7 @@ def load_raw_data() -> dict:
     mania = data_path("mania_dir")
     data = {
         "reg_season": pd.read_csv(mania / "MRegularSeasonDetailedResults.csv"),
-        "tourney": pd.read_csv(mania / "MNCAATourneyDetailedResults.csv"),
+        "tourney": load_tourney_results(detailed=True),
         "seeds": pd.read_csv(mania / "MNCAATourneySeeds.csv"),
         "teams": pd.read_csv(mania / "MTeams.csv"),
         "conferences": pd.read_csv(mania / "MTeamConferences.csv"),

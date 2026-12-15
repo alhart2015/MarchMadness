@@ -12,6 +12,11 @@ data:
   kenpom_csv: "data/raw/kaggle/KenPom Barttorvik.csv"  # all seasons in one file
   vegas_dir: "data/raw/vegas_lines"                   # ncaabbYY.csv, one per season
   team_overrides: "data/team_name_overrides.csv"
+  # Tournament results the bundle does not have yet, appended to its own
+  # (compact schema; provenance in docs/notes/2026-12-15-tourney-2026.md).
+  # Loading raises if the bundle already covers a season listed here:
+  # drop the file when a bundle with that season arrives.
+  tourney_results_extra: ["data/tourney_results_2026.csv"]
 
 seasons:
   first_season: 2003     # first season with detailed box scores; LOSO starts here

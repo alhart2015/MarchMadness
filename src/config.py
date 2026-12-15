@@ -59,6 +59,13 @@ def data_path(key: str, config: dict[str, Any] | None = None) -> Path:
     return ROOT / config["data"][key]
 
 
+def extra_tourney_results_paths(config: dict[str, Any] | None = None) -> list[Path]:
+    """Absolute paths of data.tourney_results_extra: tournament results for
+    seasons the Mania bundle does not cover yet (optional; default none)."""
+    config = config or load_config()
+    return [ROOT / p for p in config["data"].get("tourney_results_extra") or []]
+
+
 def first_season(config: dict[str, Any] | None = None) -> int:
     return int((config or load_config())["seasons"]["first_season"])
 
