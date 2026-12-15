@@ -110,7 +110,7 @@ def build_stage1_features(verbose: bool = True) -> FeatureSet:
         if parts:
             fm = fm.merge(pd.concat(parts, ignore_index=True), on=["TeamID", "Season"], how="left")
 
-    coach = compute_coach_features(data["tourney"], data["team_coaches"])
+    coach = compute_coach_features(data["tourney"], data["team_coaches"], data["seeds"])
     if not coach.empty:
         fm = fm.merge(coach, on=["TeamID", "Season"], how="left")
 

@@ -12,7 +12,8 @@ Inputs:
   output/pairwise_v1.csv, pairwise_v2.csv, pairwise_v3.csv  (from LOSO patches)
   <data.mania_dir>/MNCAATourneySlots.csv
   <data.mania_dir>/MNCAATourneySeeds.csv
-  <data.mania_dir>/MNCAATourneyCompactResults.csv
+  tournament results via src.ingest.raw.load_tourney_results (the bundle's
+  MNCAATourneyCompactResults.csv plus data.tourney_results_extra)
 """
 from collections import defaultdict
 from pathlib import Path
@@ -20,6 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import data_path, round_scoring
+from src.ingest.raw import load_tourney_results
 
 DATA = data_path("mania_dir")
 ROUND_BY_PREFIX = {"R1": "R64", "R2": "R32", "R3": "S16",
@@ -203,7 +205,7 @@ def score_pairwise_path(path):
 
     slots_df = pd.read_csv(DATA / "MNCAATourneySlots.csv")
     seeds_df = pd.read_csv(DATA / "MNCAATourneySeeds.csv")
-    results_df = pd.read_csv(DATA / "MNCAATourneyCompactResults.csv")
+    results_df = load_tourney_results()
 
     by_season = _score_pairwise_with_details(slots_df, seeds_df, results_df, path)
     per_season = {}
@@ -219,7 +221,7 @@ def score_pairwise_path(path):
 def main():
     slots_df = pd.read_csv(DATA / "MNCAATourneySlots.csv")
     seeds_df = pd.read_csv(DATA / "MNCAATourneySeeds.csv")
-    results_df = pd.read_csv(DATA / "MNCAATourneyCompactResults.csv")
+    results_df = load_tourney_results()
 
     versions = ["v1", "v2", "v4", "v8", "v9"]
     by_version_season = {}

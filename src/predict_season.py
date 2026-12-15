@@ -34,6 +34,7 @@ from sklearn.metrics import log_loss
 from src.bracket.slots import ROUND_NAMES, load_season_bracket, pairwise_prob_fn, slot_round
 from src.config import data_path, predict_season
 from src.features.stage1 import FeatureSet, build_stage1_features
+from src.ingest.raw import load_tourney_results
 from src.models.loso import fit_on_seasons, predict_field
 from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, production_model
 from src.score_chalk_brackets import score_pairwise_path
@@ -55,7 +56,7 @@ def forecast_pairwise(fs: FeatureSet, model, season: int, team_ids) -> pd.DataFr
 
 def backtest_report(pairwise: pd.DataFrame, season: int, path: Path) -> dict | None:
     """Metrics against actual results, if the bundle has them."""
-    results = pd.read_csv(data_path("mania_dir") / "MNCAATourneyCompactResults.csv")
+    results = load_tourney_results()
     games = results[results.Season == season]
     if games.empty:
         return None

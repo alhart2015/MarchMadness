@@ -1,7 +1,7 @@
 """Coach tournament-history features.
 
-For each (Season, TeamID) in the tournament field, identifies the head coach
-and computes their career tournament stats AS-OF Season-1 (no leakage):
+For each seeded (Season, TeamID), identifies the head coach and computes
+their career tournament stats AS-OF Season-1 (no leakage):
   - coach_career_games:    cumulative tournament games coached
   - coach_career_wins:     cumulative tournament wins
   - coach_career_winpct:   wins / max(games, 1)
@@ -12,8 +12,9 @@ and computes their career tournament stats AS-OF Season-1 (no leakage):
 Inputs:
   team_coaches:    pd.DataFrame from MTeamCoaches.csv with Season, TeamID,
                    FirstDayNum, LastDayNum, CoachName.
-  tourney_results: pd.DataFrame from MNCAATourneyCompactResults.csv with
-                   Season, DayNum, WTeamID, LTeamID.
+  tourney_results: tournament results (src.ingest.raw.load_tourney_results)
+                   with Season, DayNum, WTeamID, LTeamID.
+  seeds:           pd.DataFrame from MNCAATourneySeeds.csv: the field.
 
 Notes:
   Tournament rounds are derived from DayNum:
@@ -59,27 +60,30 @@ def coach_for_team_season(team_coaches, season, team_id):
 def compute_coach_features(
     tourney_results: pd.DataFrame,
     team_coaches: pd.DataFrame,
+    seeds: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Return a DataFrame with one row per (Season, TeamID) in the tournament,
-    with coach career stats AS-OF the start of that Season."""
-    # Build per-game records: (season, team_id, won, round)
+    """One row per seeded (Season, TeamID) with a known coach: that coach's
+    career tournament stats through the prior season.
+
+    The field comes from `seeds`, not from the results, so a season whose
+    tournament has not been played (the forecast season) still gets its
+    features. Only games from earlier seasons enter a row, so adding a
+    season's results never changes an earlier season's features.
+    """
+    # The post-season coach of each team-season.
+    coach_lookup = team_coaches.sort_values("LastDayNum").groupby(
+        ["Season", "TeamID"]).tail(1)[["Season", "TeamID", "CoachName"]]
+
+    # Per-game records: (season, team_id, won, round), with the coach.
     records = []
     for _, g in tourney_results.iterrows():
         season = int(g["Season"])
-        day = int(g["DayNum"])
-        rnd = day_to_round(day)
+        rnd = day_to_round(int(g["DayNum"]))
         if rnd is None:
             continue
-        records.append({"Season": season, "TeamID": int(g["WTeamID"]),
-                        "won": 1, "round": rnd})
-        records.append({"Season": season, "TeamID": int(g["LTeamID"]),
-                        "won": 0, "round": rnd})
-
-    games_df = pd.DataFrame(records)
-
-    # Attach coach name to each game row.
-    coach_lookup = team_coaches.sort_values("LastDayNum").groupby(
-        ["Season", "TeamID"]).tail(1)[["Season", "TeamID", "CoachName"]]
+        records.append({"Season": season, "TeamID": int(g["WTeamID"]), "won": 1, "round": rnd})
+        records.append({"Season": season, "TeamID": int(g["LTeamID"]), "won": 0, "round": rnd})
+    games_df = pd.DataFrame(records, columns=["Season", "TeamID", "won", "round"])
     games_df = games_df.merge(coach_lookup, on=["Season", "TeamID"], how="left")
     games_df = games_df[games_df["CoachName"].notna()].copy()
 
@@ -96,39 +100,28 @@ def compute_coach_features(
     # Champion = won a round-6 game (the championship final).
     season_agg["champ"] = (season_agg["max_won_round"].fillna(0) >= 6).astype(int)
 
-    # Cumulative-through-prior-season: shift by one season per coach.
+    # Running career totals per coach, inclusive of each tournament season.
     season_agg = season_agg.sort_values(["CoachName", "Season"]).reset_index(drop=True)
-    cum_cols = ["games", "wins", "f4_app", "champ"]
-    for c in cum_cols:
-        season_agg[f"cum_{c}"] = (
-            season_agg.groupby("CoachName")[c]
-            .cumsum()
-            .shift(1)
-            .fillna(0)
-            .astype(int)
-        )
-    # Cumulative count of distinct prior tournament-appearance seasons.
-    season_agg["cum_seasons"] = (
-        season_agg.groupby("CoachName").cumcount()
-    )
+    tot_cols = {"games": "coach_career_games", "wins": "coach_career_wins",
+                "f4_app": "coach_career_f4_apps", "champ": "coach_career_champs"}
+    by_coach = season_agg.groupby("CoachName")
+    for c, name in tot_cols.items():
+        season_agg[name] = by_coach[c].cumsum()
+    season_agg["coach_career_seasons"] = by_coach.cumcount() + 1
+    totals = season_agg[["CoachName", "Season", *tot_cols.values(), "coach_career_seasons"]]
 
-    # Now produce one row per (Season, TeamID) in the tournament field, with
-    # the coach's cumulative-through-prior-year stats.
-    field = games_df.drop_duplicates(["Season", "TeamID", "CoachName"])[
-        ["Season", "TeamID", "CoachName"]
-    ]
-    out = field.merge(
-        season_agg[["CoachName", "Season", "cum_games", "cum_wins",
-                     "cum_f4_app", "cum_champ", "cum_seasons"]],
-        on=["CoachName", "Season"], how="left",
+    # Each field row takes its coach's totals from the latest tournament
+    # season strictly before its own (as of the prior season); none -> 0.
+    field = seeds[["Season", "TeamID"]].drop_duplicates().merge(
+        coach_lookup, on=["Season", "TeamID"], how="inner")
+    out = pd.merge_asof(
+        field.sort_values("Season"), totals.sort_values("Season"),
+        on="Season", by="CoachName", allow_exact_matches=False,
     )
-    out["coach_career_games"] = out["cum_games"].fillna(0).astype(int)
-    out["coach_career_wins"] = out["cum_wins"].fillna(0).astype(int)
+    count_cols = [*tot_cols.values(), "coach_career_seasons"]
+    out[count_cols] = out[count_cols].fillna(0).astype(int)
     out["coach_career_winpct"] = out["coach_career_wins"] / out["coach_career_games"].clip(lower=1)
-    out["coach_career_f4_apps"] = out["cum_f4_app"].fillna(0).astype(int)
-    out["coach_career_champs"] = out["cum_champ"].fillna(0).astype(int)
-    out["coach_career_seasons"] = out["cum_seasons"].fillna(0).astype(int)
-
+    out = out.sort_values(["Season", "TeamID"]).reset_index(drop=True)
     return out[["Season", "TeamID",
                 "coach_career_games", "coach_career_wins",
                 "coach_career_winpct", "coach_career_f4_apps",

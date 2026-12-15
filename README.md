@@ -15,8 +15,9 @@ down-weighted regular-season games between tournament teams (the
 predicted season's own included), recent seasons weighted more; five
 seeds per model.
 
-Evaluated with leave-one-season-out (LOSO) cross validation over 22
-tournaments (2003-2025, no 2020); hyperparameters and calibration are fit
+Evaluated with leave-one-season-out (LOSO) cross validation over 23
+tournaments (2003-2026, no 2020; the table's first rows use 2003-2025 to
+compare like with like); hyperparameters and calibration are fit
 inside each holdout, so no season is scored by a model tuned on it.
 
 ## Performance
@@ -25,7 +26,8 @@ inside each holdout, so no season is scored by a model tuned on it.
 |---|---|---|
 | Vegas closing lines | -- | 0.545 |
 | XGBoost alone ("v4", until Dec 2026) | 1931 | 0.5545 (acc 70.8%) |
-| **Model (production, "v5")** | **1962** | **0.5461** (acc 70.7%) |
+| **Model (production, "v5")** | **1964** | **0.5461** (acc 70.9%) |
+| Model, with 2026 (23 seasons) | 2063 | 0.5432 (acc 71.0%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.
