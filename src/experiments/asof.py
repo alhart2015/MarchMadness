@@ -26,6 +26,9 @@ CARRY = 0.6
 RIDGE = 4.0            # pseudo-games of shrinkage
 MAX_LINE = 55.0        # points; larger closing lines are data errors
 MAX_LINE_GAP = 15.0    # points from the average computer-rating line
+MAX_FLIP_GAP = 10.0    # the same, when the two favor different teams
+MAX_LINE_SPREAD = 3.0  # points between two listings of one game
+MAX_RANK_AGE = 21      # days; an older ranking snapshot counts as missing
 RECENT_HALF_LIFE = 21  # days, for the recent-form ratings
 STATS = ["eff", "efg", "tov", "orb", "ftr", "tpr"]
 SYSTEMS = [s for s in MASSEY_SYSTEMS if s in ("POM", "SAG", "MOR", "WOL", "DOL", "COL")]
@@ -33,11 +36,14 @@ SYSTEMS = [s for s in MASSEY_SYSTEMS if s in ("POM", "SAG", "MOR", "WOL", "DOL",
 
 def plausible_lines(v: pd.DataFrame) -> pd.Series:
     """False for corrupt lines: the files hold entries like -489 and -158,
-    and lines with a flipped sign or a zero. No real line passes 50, and a
-    line more than 15 points from the average computer rating is an error
-    in one of the two."""
+    and some flipped signs, mostly at neutral sites in 2022.
+
+    Smaller opposite-sign gaps are kept. Against game results those lines
+    beat the computer average, so they are real disagreements; a line of 0
+    is likewise a real pick'em."""
     off = (v["line"] - v["lineavg"]).abs()
-    return (v["line"].abs() <= MAX_LINE) & ~(off > MAX_LINE_GAP)
+    flipped = (v["line"] * v["lineavg"] < 0) & (off > MAX_FLIP_GAP)
+    return (v["line"].abs() <= MAX_LINE) & ~(off > MAX_LINE_GAP) & ~flipped
 
 
 def match_lines(games: pd.DataFrame, lines: pd.DataFrame) -> np.ndarray:
@@ -47,20 +53,27 @@ def match_lines(games: pd.DataFrame, lines: pd.DataFrame) -> np.ndarray:
     Lines match on their own date first. The sources can differ by a day
     on late games, so a game still without a line then takes one a day off,
     but only one no other game claimed: teams that met on consecutive days
-    (2021) must not trade lines."""
-    free: dict[tuple, float] = {}
+    (2021) must not trade lines.
+
+    A neutral-site game can be listed twice, once with each team at home.
+    Listings are merged whatever the order of the teams, so the result never
+    decides which one is read; listings that contradict each other give no
+    line."""
+    listed: dict[tuple, list[float]] = {}
     for s, d, h, r, x in zip(lines.Season, lines.day, lines.home, lines.road, lines.line):
-        free[int(s), int(d), int(h), int(r)] = float(x)
+        key = (int(s), int(d), int(min(h, r)), int(max(h, r)))
+        listed.setdefault(key, []).append(float(x) if h < r else -float(x))
+    # Positive = the lower TeamID favored.
+    free = {k: sum(x) / len(x) for k, x in listed.items() if max(x) - min(x) <= MAX_LINE_SPREAD}
     out = np.full(len(games), np.nan)
     keys = list(zip(games.Season, games.DayNum, games.WTeamID, games.LTeamID))
     for shift in (0, -1, 1):
         for i, (s, d, w, l) in enumerate(keys):
             if not np.isnan(out[i]):
                 continue
-            if (s, d + shift, w, l) in free:
-                out[i] = free.pop((s, d + shift, w, l))
-            elif (s, d + shift, l, w) in free:
-                out[i] = -free.pop((s, d + shift, l, w))
+            key = (s, d + shift, min(w, l), max(w, l))
+            if key in free:
+                out[i] = free.pop(key) * (1 if w < l else -1)
     return out
 
 
@@ -184,7 +197,7 @@ def season_ratings(g: pd.DataFrame, ranks: pd.DataFrame, prior: dict | None):
                              p_off[:, 0], p_def[:, 0]])
         rk = []
         for s in SYSTEMS:
-            snaps = [x for d, x in rank_tab[s] if d < D]
+            snaps = [x for d, x in rank_tab[s] if D - MAX_RANK_AGE <= d < D]
             rk.append(-np.log(snaps[-1].reindex(teams).to_numpy(float)) if snaps else np.full(n, np.nan))
         df = pd.DataFrame(np.column_stack([f, *rk]), columns=feature_names())
         df.insert(0, "TeamID", teams)

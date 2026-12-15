@@ -77,6 +77,22 @@ def test_line_dated_a_day_off_is_used_once():
 
 
 def test_corrupt_lines_are_implausible():
-    v = pd.DataFrame({"line": [-489.0, 0.0, -11.0, 47.5, 3.0, 3.0],
-                      "lineavg": [0.3, 18.2, 11.0, 38.1, np.nan, 4.0]})
-    assert asof.plausible_lines(v).tolist() == [False, False, False, True, True, True]
+    v = pd.DataFrame({"line": [-489.0, 0.0, -11.0, -7.0, 47.5, 3.0, 3.0, -2.0, 0.0],
+                      "lineavg": [0.3, 18.2, 11.0, 6.3, 38.1, np.nan, 4.0, 3.0, 2.0]})
+    assert asof.plausible_lines(v).tolist() == [False] * 4 + [True] * 5
+
+
+def test_line_never_depends_on_who_won():
+    """A neutral-site game listed once with each team at home."""
+    agree = [(2022, 22, 1, 2, 7.0), (2022, 22, 2, 1, -6.0)]
+    clash = [(2022, 22, 1, 2, -7.0), (2022, 22, 2, 1, -7.0)]
+    for lines, team_1_favored_by in ((agree, 6.5), (clash, np.nan)):
+        np.testing.assert_array_equal(_match([(2022, 22, 1, 2)], lines), [team_1_favored_by])
+        np.testing.assert_array_equal(_match([(2022, 22, 2, 1)], lines), [-team_1_favored_by])
+
+
+def test_stale_ranking_is_missing():
+    """RANKS ends on day 40: current for day 42, missing by the tournament."""
+    r = asof.build(_games(), RANKS).query("Season == 2031").set_index("DayNum").rank_POM
+    assert r.loc[42].notna().all()
+    assert r.loc[134].isna().all()

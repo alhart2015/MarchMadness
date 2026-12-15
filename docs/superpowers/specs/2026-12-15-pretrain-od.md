@@ -11,8 +11,9 @@ tournament view. Ridge regressions over team-game sides give opponent- and
 site-adjusted offense and defense on six box-score stats, shrunk toward
 0.6 x last regular season's rating; plus recent-form efficiency (21-day
 half-life), tempo, a closing-line power rating, games, rest, and six
-ranking systems. Corrupt closing lines are dropped (`plausible_lines`),
-and no line is used for two games (`match_lines`).
+ranking systems (missing when over 21 days old). Corrupt closing lines are dropped (`plausible_lines`),
+no line is used for two games, and which line a game gets never depends
+on who won (`match_lines`).
 
 ## Model (`pretrain.py`)
 

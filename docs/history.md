@@ -15,7 +15,7 @@ v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 A network pretrained on all 124,529 regular-season games (as-of-date
 ratings in; both scores and the closing line as targets) ties v5 on the
 tournament without training on a tournament game. v5 + 1/3 of it: LOSO LL
-0.5431 -> 0.5410 (seeds 47-51: 0.5437 -> 0.5415), forward-only 2013-2026
+0.5431 -> 0.5410 (seeds 47-51: 0.5437 -> 0.5414), forward-only 2013-2026
 0.5510 -> 0.5470. Its offense and defense ratings as v5 inputs: nothing,
 like every earlier team-feature add. Not in production yet.
 `docs/notes/2026-12-15-pretrain-od.md`.
