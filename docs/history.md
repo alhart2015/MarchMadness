@@ -10,6 +10,17 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-15 -- 2026 tournament results; coach-feature leak fix
+
+2026 results added (`data/tourney_results_2026.csv`, provenance in
+`docs/notes/2026-12-15-tourney-2026.md`). The out-of-sample 2026 score
+was v5 0.4810 vs v4 0.5157 LL, 103 vs 102 brkt, with Vegas at 0.4565.
+Adding 2026 exposed a coach-feature leak: a cross-coach `shift(1)` gave
+each coach's first tournament season the previous coach's career totals,
+future seasons included, on 28% of team-seasons. Fixing it was neutral
+on LL (0.5461 -> 0.5461). Canonical v5 is now 23 seasons: LL 0.5430,
+2081 brkt.
+
 ## Done 2026-12-15 -- v5: XGB + margin-MLP blend (#52, PR #64)
 
 Ten-iteration overnight loop (`docs/notes/2026-12-15-nn-loop.md`), then a
