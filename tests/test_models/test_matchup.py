@@ -96,3 +96,44 @@ def test_return_seasons_tags_every_row_with_its_game_season():
     )
     assert list(s_w) == [2022, 2022, 2023, 2023, 2023, 2023]
     np.testing.assert_array_equal(w, [1, 1, 1, 1, 0.25, 0.25])
+
+
+def test_build_game_rows_matches_build_matchup_data():
+    """The vectorized builder yields the same rows, in the same order, as
+    build_matchup_data, plus per-row margin and team ids."""
+    import numpy as np
+    from src.models.matchup import build_game_rows
+
+    fm = pd.DataFrame({
+        "TeamID": [1, 2, 1, 2, 3],
+        "Season": [2022, 2022, 2023, 2023, 2023],
+        "adj_em": [5.0, 1.0, 6.0, np.nan, 0.0],
+        "seed_n": [1.0, 4.0, 2.0, 3.0, 9.0],
+    })
+    games = pd.DataFrame({
+        "Season": [2022, 2023, 2023, 2023],
+        "DayNum": [100, 101, 102, 103],
+        "WTeamID": [1, 2, 9, 3],   # team 9 has no features -> skipped
+        "LTeamID": [2, 1, 1, 1],
+        "WScore": [70, 65, 60, 81],
+        "LScore": [60, 64, 50, 80],
+    })
+    X_ref, y_ref, s_ref = build_matchup_data(fm, games, ["adj_em", "seed_n"], return_seasons=True)
+    r = build_game_rows(fm, games, ["adj_em", "seed_n"])
+    pd.testing.assert_frame_equal(r["X"], X_ref.astype(float))
+    np.testing.assert_array_equal(r["y"], y_ref)
+    np.testing.assert_array_equal(r["season"], s_ref)
+    np.testing.assert_array_equal(r["margin"], [10, -10, 1, -1, 1, -1])
+    np.testing.assert_array_equal(r["team_a"], [1, 2, 2, 1, 3, 1])
+    np.testing.assert_array_equal(r["team_b"], [2, 1, 1, 2, 1, 3])
+    np.testing.assert_array_equal(r["day"], [100, 100, 101, 101, 103, 103])
+
+
+def test_build_game_rows_without_scores_has_nan_margin():
+    import numpy as np
+    from src.models.matchup import build_game_rows
+
+    fm = pd.DataFrame({"TeamID": [1, 2], "Season": [2022, 2022], "adj_em": [5.0, 1.0]})
+    games = pd.DataFrame({"Season": [2022], "DayNum": [100], "WTeamID": [1], "LTeamID": [2]})
+    r = build_game_rows(fm, games, ["adj_em"])
+    assert np.isnan(r["margin"]).all() and len(r["margin"]) == 2

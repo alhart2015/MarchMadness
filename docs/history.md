@@ -10,6 +10,19 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-15 -- v5: XGB + margin-MLP blend (#52, PR #64)
+
+Ten-iteration overnight loop (`docs/notes/2026-12-15-nn-loop.md`), then a
+production port. Kept: an antisymmetric MLP on point margin as a 50/50
+logit-blend partner for XGB; every regular-season game between seeded
+teams as training rows (not just day >= 90 top-80), including the
+predicted season's own; recency weights exp(-|s - target| / 10).
+Rejected: margin-target XGB, the #52 regular-season embedding
+interactions (no held-out signal), a decayed rating feature, re-tuning
+XGB on the larger row set, ten seeds instead of five. Canonical v5: LOSO
+LL 0.5545 -> 0.5465, 1931 -> 1991 brkt (seeds 47-51: 0.5465, 1977);
+forward-only 2013-2025 in the lab 0.5661 -> 0.5551.
+
 ## Done 2026-12-14 -- Test hygiene + pinned environment
 
 The 2026-05-14 fix (regenerate canonical v8, retarget anchor tests to

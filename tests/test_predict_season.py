@@ -16,13 +16,16 @@ def _future_season_fs():
                       fs.top_n_by_season), last
 
 
-def test_trains_only_on_earlier_seasons():
+def test_trains_only_on_earlier_tournaments():
     fs = _feature_set()
     for target in SEASONS[1:]:
         spy = SpyModel()
         pw = forecast_pairwise(fs, spy, target, TEAMS)
         (call,) = spy.calls
-        assert set(call["groups"]) == {s for s in SEASONS if s < target}
+        rows = call["rows"]
+        assert set(rows.season[rows.is_tourney]) == {s for s in SEASONS if s < target}
+        # plus regular seasons through the target's own; nothing later
+        assert set(rows.season) == {s for s in SEASONS if s <= target}
         assert call["holdout"] == target
         assert len(pw) == len(TEAMS) * (len(TEAMS) - 1) // 2
         assert (pw.season == target).all()
@@ -32,7 +35,8 @@ def test_future_season_without_results():
     fs, target = _future_season_fs()
     spy = SpyModel()
     pw = forecast_pairwise(fs, spy, target, TEAMS)
-    assert set(spy.calls[0]["groups"]) == set(SEASONS[:-1])
+    rows = spy.calls[0]["rows"]
+    assert set(rows.season[rows.is_tourney]) == set(SEASONS[:-1])
     assert pw.p_a_wins.between(0, 1).all() and not np.isnan(pw.p_a_wins).any()
 
 

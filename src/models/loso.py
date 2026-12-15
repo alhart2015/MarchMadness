@@ -1,16 +1,17 @@
 """Leave-one-season-out evaluation for any stage-1 model.
 
 For each held-out tournament season S:
-  1. training rows: tournament games from every other season (weight 1.0)
-     plus late-season regular-season games between top-80 teams (0.25),
-     from every season except S;
-  2. NaNs in train and test are filled with the training medians;
-  3. model.fit(X, y, sample_weight, groups=Season, holdout=S);
+  1. training rows (training_rows): tournament games from every other
+     season, plus every regular-season game between seeded teams from every
+     season -- S's own included, since all of them precede its tournament;
+     weighted by row kind and by distance from S;
+  2. NaNs are filled with the training medians;
+  3. model.fit(rows, holdout=S);
   4. predict S's tournament games (metrics) and every pair in S's field
      (the pairwise frame the bracket scorer and pool optimizer read).
 
-Nothing fit for S sees S. The model interface is documented in
-src/models/stage1.py.
+No tournament game of S, and nothing after S's Selection Sunday, reaches
+the fit. The model interface is documented in src/models/stage1.py.
 """
 from __future__ import annotations
 
@@ -24,8 +25,32 @@ from sklearn.metrics import log_loss, roc_auc_score
 
 from src.config import first_season
 from src.features.stage1 import SUPPLEMENTAL_WEIGHT, FeatureSet
-from src.models.matchup import build_matchup_data, build_matchup_features, build_weighted_matchup_data, expand_feature_cols
+from src.models.matchup import build_game_rows, build_matchup_data, build_matchup_features, expand_feature_cols
 
+# Training seasons are weighted exp(-|season - target| / RECENCY_TAU)
+# (docs/notes/2026-12-15-nn-loop.md, idea 10; tau fixed, not tuned).
+RECENCY_TAU = 10.0
+# The last regular-season DayNum (Selection Sunday); the tournament starts
+# at 134. Target-season games after it never become training rows.
+LAST_REGULAR_DAY = 132
+# The v4 row set, still used for hyperparameter tuning: regular-season
+# games from this day on, between teams in the training seasons' top-80.
+TUNE_MIN_DAY = 90
+
+
+@dataclass
+class TrainingRows:
+    """What a model's fit() receives. Arrays are row-aligned with X."""
+    X: pd.DataFrame          # matchup diffs, median-filled
+    y: pd.Series             # 1 if the row's team won
+    weight: np.ndarray       # row kind x recency
+    season: np.ndarray       # group for any internal CV or calibration
+    margin: np.ndarray       # points, from the row team's side
+    is_tourney: np.ndarray   # tournament rows: the rows to calibrate and score on
+    # The v4 rows (tournament + late-season top-80 games of the training
+    # seasons, weights 1 / supplemental, filled with their own medians) as
+    # (X, y, weight, season): hyperparameters are tuned on these.
+    tune: tuple
 
 
 @dataclass
@@ -54,27 +79,66 @@ class LosoResult:
         return float((ps.accuracy * ps.n_games).sum() / ps.n_games.sum())
 
 
+def training_rows(fs: FeatureSet, train_seasons, target: int,
+                  supplemental_weight: float = SUPPLEMENTAL_WEIGHT,
+                  recency_tau: float | None = RECENCY_TAU):
+    """(TrainingRows, medians) for predicting `target`'s tournament, or None
+    when there are no training rows.
+
+    Rows: tournament games of `train_seasons` (weight 1) and every
+    regular-season game between seeded teams of `train_seasons` and of
+    `target` itself up to Selection Sunday (weight supplemental_weight);
+    each times exp(-|season - target| / recency_tau).
+    """
+    train_seasons = {int(s) for s in train_seasons}
+    if target in train_seasons:
+        raise ValueError(f"target season {target} cannot be a training season")
+    tourney = fs.tourney[fs.tourney["Season"].isin(train_seasons)]
+    reg = fs.regular_results
+    reg = reg[reg["Season"].isin(train_seasons)
+              | ((reg["Season"] == target) & (reg["DayNum"] <= LAST_REGULAR_DAY))]
+    t = build_game_rows(fs.feature_matrix, tourney, fs.feature_cols)
+    r = build_game_rows(fs.feature_matrix, reg, fs.feature_cols)
+    if len(t["y"]) + len(r["y"]) == 0:
+        return None
+
+    X_raw = pd.concat([t["X"], r["X"]], ignore_index=True)
+    y = pd.Series(np.concatenate([t["y"], r["y"]]), name="win")
+    season = np.concatenate([t["season"], r["season"]])
+    is_tourney = np.r_[np.ones(len(t["y"]), bool), np.zeros(len(r["y"]), bool)]
+    base_w = np.where(is_tourney, 1.0, supplemental_weight)
+    weight = base_w * (np.exp(-np.abs(season - target) / recency_tau) if recency_tau else 1.0)
+    margin = np.concatenate([t["margin"], r["margin"]])
+    if np.isnan(margin).any():
+        raise ValueError("training games without scores (WScore/LScore)")
+
+    # v4 rows, in v4 order (tournament, then supplemental), for tuning
+    top = set()
+    for s in tourney["Season"].unique():
+        top |= fs.top_n_by_season.get(int(s), set())
+    team_a = np.concatenate([t["team_a"], r["team_a"]])
+    team_b = np.concatenate([t["team_b"], r["team_b"]])
+    day = np.concatenate([t["day"], r["day"]])
+    tune_mask = is_tourney | (np.isin(season, list(train_seasons)) & (day >= TUNE_MIN_DAY)
+                              & np.isin(team_a, list(top)) & np.isin(team_b, list(top)))
+    X_tune = X_raw[tune_mask].reset_index(drop=True)
+    tune = (X_tune.fillna(X_tune.median()), y[tune_mask].reset_index(drop=True),
+            base_w[tune_mask], season[tune_mask])
+
+    medians = X_raw.median()
+    rows = TrainingRows(X_raw.fillna(medians), y, weight, season, margin, is_tourney, tune)
+    return rows, medians
+
+
 def fit_on_seasons(fs: FeatureSet, model, train_seasons, holdout,
                    supplemental_weight: float = SUPPLEMENTAL_WEIGHT):
-    """Fit `model` on tournament games and late-season regular-season games
-    from `train_seasons` only. Returns (fitted model, training medians), or
-    None when there are no training rows."""
-    train_seasons = set(train_seasons)
-    train_tourney = fs.tourney[fs.tourney["Season"].isin(train_seasons)]
-    train_reg = fs.regular_results[fs.regular_results["Season"].isin(train_seasons)]
-    train_top_ids = set()
-    for s in train_tourney["Season"].unique():
-        train_top_ids |= fs.top_n_by_season.get(int(s), set())
-    X, y, w, groups = build_weighted_matchup_data(
-        fs.feature_matrix, train_tourney, train_reg, fs.feature_cols,
-        top_n_team_ids=train_top_ids,
-        supplemental_weight=supplemental_weight, return_seasons=True,
-    )
-    if len(X) == 0:
+    """Fit `model` on training_rows(fs, train_seasons, holdout). Returns
+    (fitted model, training medians), or None when there are no rows."""
+    built = training_rows(fs, train_seasons, holdout, supplemental_weight)
+    if built is None:
         return None
-    medians = X.median()
-    fitted = model.fit(X.fillna(medians), y, sample_weight=w, groups=groups, holdout=holdout)
-    return fitted, medians
+    rows, medians = built
+    return model.fit(rows, holdout=holdout), medians
 
 
 def train_one_season(fs: FeatureSet, model, holdout: int,

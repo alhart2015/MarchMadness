@@ -1,19 +1,21 @@
 """Forecast a tournament: train stage 1 on every season before it, then
 predict the field, the chalk bracket and each team's advancement odds.
 
-Training uses only seasons strictly before the target (tournament games plus
-down-weighted late-season games), with hyperparameters tuned on them, the
-same Stage1XGB seed ensemble and the same fit code as the LOSO backtest.
-The target season's features use only pre-tournament data.
+Training uses tournament games from seasons strictly before the target,
+plus down-weighted regular-season games from those seasons and from the
+target's own regular season (all before Selection Sunday), through the same
+production model (src.models.stage1.production_model) and fit code as the
+LOSO backtest. The target season's features use only pre-tournament data.
 
 Outputs in output/forecast_<season>/:
   pairwise.csv       p(team_a beats team_b) for every pair in the field
   chalk_bracket.csv  the favorite in every slot
   advancement.csv    P(reach each stage, R64 .. Champ), from Monte Carlo
-  params.json        the tuned hyperparameters
+  params.json        the XGB member's tuned hyperparameters
 
 For a past season (results in the bundle) it also scores itself, which is
-how the path is validated: `--season 2025` trains on 2003-2024 only.
+how the path is validated: `--season 2025` trains on 2003-2024 tournaments
+(and regular seasons through 2025's) only.
 
 Usage:
     python -m src.predict_season                # config seasons.predict_season
@@ -33,12 +35,13 @@ from src.bracket.slots import ROUND_NAMES, load_season_bracket, pairwise_prob_fn
 from src.config import data_path, predict_season
 from src.features.stage1 import FeatureSet, build_stage1_features
 from src.models.loso import fit_on_seasons, predict_field
-from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, Stage1XGB
+from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, production_model
 from src.score_chalk_brackets import score_pairwise_path
 
 
 def forecast_pairwise(fs: FeatureSet, model, season: int, team_ids) -> pd.DataFrame:
-    """Fit on seasons before `season`; pairwise probabilities for `team_ids`."""
+    """Fit on tournaments before `season` (and regular seasons through
+    `season`'s); pairwise probabilities for `team_ids`."""
     seen = set(fs.tourney["Season"].unique()) | set(fs.regular_results["Season"].unique())
     train = {s for s in seen if s < season}
     if not train:
@@ -79,7 +82,8 @@ def main(argv=None) -> int:
 
     bracket = load_season_bracket(season)  # fail fast before the feature build
     fs = build_stage1_features()
-    model = Stage1XGB(seeds=[int(s) for s in args.seeds.split(",")], tune_trials=args.tune_trials)
+    model = production_model(seeds=[int(s) for s in args.seeds.split(",")],
+                             tune_trials=args.tune_trials)
     pairwise = forecast_pairwise(fs, model, season, bracket.teams)
     p = pairwise_prob_fn(pairwise, season)
 
@@ -109,7 +113,7 @@ def main(argv=None) -> int:
     (out / "params.json").write_text(json.dumps(model.tuned_params_.get(season), indent=2) + "\n")
 
     champ = chalk[bracket.games[-1][0]]
-    print(f"[forecast] {season}: trained on seasons < {season}; chalk champion "
+    print(f"[forecast] {season}: trained on tournaments < {season}; chalk champion "
           f"{names.get(champ, champ)} ({team_seed[champ]})")
     print(adv.head(8)[["team", "seed", "E8", "F4", "NCG", "Champ"]].to_string())
     report = backtest_report(pairwise, season, out / "pairwise.csv")
