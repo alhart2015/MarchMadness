@@ -1,0 +1,86 @@
+"""The game-sequence network on synthetic seasons: what it may see."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.features.asof import SYSTEMS, build
+from src.models.sequence import SeqConfig, fit_sequence, histories, sequence_arrays, side_tokens
+
+SMALL = dict(hidden=16, width=16, heads=2, layers=1, epochs=2, batch=64, dropout=0.0, game_dropout=0.0)
+
+
+def _games(n_days=12, teams=10):
+    rng = np.random.default_rng(0)
+    rows = []
+    for season in (2030, 2031):
+        for day in range(1, n_days + 1):
+            order = rng.permutation(teams) + 1
+            for a, b in order.reshape(-1, 2):
+                r = dict(Season=season, DayNum=day, WTeamID=a, LTeamID=b, site=int(rng.integers(-1, 2)),
+                         NumOT=0, WScore=int(rng.integers(70, 90)), LScore=int(rng.integers(50, 70)),
+                         line=np.nan if rng.random() < .3 else float(rng.normal(3, 5)))
+                for s in "WL":
+                    for c, lo in (("FGA", 50), ("FGM", 20), ("FGA3", 15), ("FGM3", 4), ("FTA", 12),
+                                  ("OR", 6), ("DR", 18), ("TO", 8)):
+                        r[s + c] = lo + int(rng.integers(0, 8))
+                rows.append(r)
+    return pd.DataFrame(rows)
+
+
+@pytest.fixture(scope="module")
+def games():
+    return _games()
+
+
+def _arrays(g):
+    ranks = pd.DataFrame({"Season": [0], "RankingDayNum": [0], "SystemName": [SYSTEMS[0]],
+                          "TeamID": [1], "OrdinalRank": [1]})
+    return sequence_arrays(g, build(g, ranks))
+
+
+def test_histories_hold_the_teams_own_strictly_earlier_games(games):
+    h, n = histories(games), len(games)
+    team = np.r_[games.WTeamID, games.LTeamID]
+    day, season = np.tile(games.DayNum, 2), np.tile(games.Season, 2)
+    for r in range(2 * n):
+        past = h[r][h[r] >= 0]
+        want = np.flatnonzero((team == team[r]) & (season == season[r]) & (day < day[r]))
+        assert sorted(past) == sorted(want)
+        assert (np.diff(day[past]) < 0).all()
+
+
+def test_tokens_are_signed_from_each_teams_side(games):
+    t, n = side_tokens(games), len(games)
+    np.testing.assert_array_equal(t[:n, -3:], -t[n:, -3:])
+    np.testing.assert_array_equal(t[:n, :6], t[n:, 6:12])
+
+
+@pytest.mark.parametrize("ratings", [True, False])
+def test_predictions_ignore_the_games_own_result_and_everything_later(games, ratings):
+    """Change every score, box score and line from day 8 of 2031 on: no
+    prediction up to and including that day may move."""
+    later = (games.Season == 2031) & (games.DayNum >= 8)
+    changed = games.copy()
+    num = [c for c in games if c[0] in "WL" and not c.endswith("TeamID")] + ["line"]
+    changed[num] = changed[num].astype(float)
+    changed.loc[later, num] = changed.loc[later, num] * 1.3 + 2
+    a, b = _arrays(games), _arrays(changed)
+    train = ~later.to_numpy()
+    cfg = SeqConfig(ratings=ratings, **SMALL)
+    pa, pb = (fit_sequence(x, train, [0], cfg, device="cpu").win_prob(np.arange(len(games)), x["site"])
+              for x in (a, b))
+    safe = ((games.Season == 2030) | (games.DayNum <= 8)).to_numpy()
+    assert ((pa[safe] > 0.001) & (pa[safe] < 0.999)).mean() > 0.9  # not saturated
+    np.testing.assert_allclose(pa[safe], pb[safe], atol=1e-6)
+    assert np.abs(pa[~safe] - pb[~safe]).max() > 1e-4
+
+
+def test_swapping_the_teams_flips_the_probability(games):
+    arr, n = _arrays(games), len(games)
+    f = fit_sequence(arr, np.ones(n, bool), [0], SeqConfig(**SMALL), device="cpu")
+    p = f.win_prob(np.arange(n), arr["site"])
+    swap = np.r_[np.arange(n, 2 * n), np.arange(n)]
+    f.inputs.own, f.inputs.opp_row, f.inputs.hist, f.inputs.day = (
+        x[swap] if i < 3 else x for i, x in enumerate(
+            (f.inputs.own, f.inputs.opp_row, f.inputs.hist, f.inputs.day)))
+    np.testing.assert_allclose(f.win_prob(np.arange(n), -arr["site"]), 1 - p, atol=1e-5)
