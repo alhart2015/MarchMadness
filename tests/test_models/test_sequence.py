@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from src.features.asof import SYSTEMS, build
-from src.models.sequence import SeqConfig, fit_sequence, histories, sequence_arrays, side_tokens
+from src.models.sequence import SeqConfig, all_sides, fit_sequence, histories, sequence_arrays, side_tokens
 
 SMALL = dict(hidden=16, width=16, heads=2, layers=1, epochs=2, batch=64, dropout=0.0, game_dropout=0.0)
 
@@ -40,11 +40,12 @@ def _arrays(g):
 
 def test_histories_hold_the_teams_own_strictly_earlier_games(games):
     h, n = histories(games), len(games)
-    team = np.r_[games.WTeamID, games.LTeamID]
-    day, season = np.tile(games.DayNum, 2), np.tile(games.Season, 2)
-    for r in range(2 * n):
+    side = all_sides(games)
+    team, day, season = (side[c].to_numpy() for c in ("TeamID", "DayNum", "Season"))
+    assert len(h) == len(side) == 2 * n + 20  # 10 teams, 2 seasons on Selection Sunday
+    for r in range(len(h)):
         past = h[r][h[r] >= 0]
-        want = np.flatnonzero((team == team[r]) & (season == season[r]) & (day < day[r]))
+        want = np.flatnonzero((team[:2 * n] == team[r]) & (season[:2 * n] == season[r]) & (day[:2 * n] < day[r]))
         assert sorted(past) == sorted(want)
         assert (np.diff(day[past]) < 0).all()
 
@@ -79,8 +80,8 @@ def test_swapping_the_teams_flips_the_probability(games):
     arr, n = _arrays(games), len(games)
     f = fit_sequence(arr, np.ones(n, bool), [0], SeqConfig(**SMALL), device="cpu")
     p = f.win_prob(np.arange(n), arr["site"])
-    swap = np.r_[np.arange(n, 2 * n), np.arange(n)]
-    f.inputs.own, f.inputs.opp_row, f.inputs.hist, f.inputs.day = (
-        x[swap] if i < 3 else x for i, x in enumerate(
-            (f.inputs.own, f.inputs.opp_row, f.inputs.hist, f.inputs.day)))
-    np.testing.assert_allclose(f.win_prob(np.arange(n), -arr["site"]), 1 - p, atol=1e-5)
+    w = np.arange(n)
+    np.testing.assert_allclose(f.side_prob(w + n, w, -arr["site"]), 1 - p, atol=1e-5)
+    pairs = pd.DataFrame({"season": 2031, "team_a": [1, 2], "team_b": [5, 7]})
+    back = pairs.rename(columns={"team_a": "team_b", "team_b": "team_a"})
+    np.testing.assert_allclose(f.pairs(arr, back).p_a_wins, 1 - f.pairs(arr, pairs).p_a_wins, atol=1e-5)

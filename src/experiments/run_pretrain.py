@@ -84,7 +84,7 @@ def report(tag, pw, results, base=None):
     if base is not None:
         d = loss - base
         by = pd.Series(d).groupby(season).mean()
-        line += (f" | vs v5 {d.mean():+.4f} (se {d.std() / len(d) ** .5:.4f}), "
+        line += (f" | vs base {d.mean():+.4f} (se {d.std() / len(d) ** .5:.4f}), "
                  f"better in {(by < 0).sum()}/{len(by)} seasons")
     print(line, flush=True)
     return loss

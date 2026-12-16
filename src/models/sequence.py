@@ -18,7 +18,7 @@ import pandas as pd
 import torch
 from torch import nn
 
-from src.features.asof import STATS, _sides, feature_names
+from src.features.asof import STATS, TOURNEY_VIEW_DAY, _sides, feature_names
 from src.models.mlp import default_device
 from src.models.pretrain import ODConfig, ODNet, _nll, fit_scaler, game_arrays
 
@@ -54,44 +54,55 @@ def side_tokens(g: pd.DataFrame) -> np.ndarray:
     return np.concatenate([side(0, 1), side(1, -1)])
 
 
-def histories(g: pd.DataFrame) -> np.ndarray:
-    """(2 * games, MAX_HISTORY) rows of side_tokens: the team's games on days
-    strictly before each game, most recent first, -1 where there are none."""
-    n = len(g)
+def all_sides(g: pd.DataFrame) -> pd.DataFrame:
+    """Every (Season, DayNum, TeamID) to predict from: the winners of g, its
+    losers, then each team-season on Selection Sunday."""
     side = pd.DataFrame({"Season": np.tile(g["Season"], 2), "DayNum": np.tile(g["DayNum"], 2),
                          "TeamID": np.r_[g["WTeamID"], g["LTeamID"]]})
-    out = np.full((2 * n, MAX_HISTORY), -1, dtype=np.int64)
+    view = side[["Season", "TeamID"]].drop_duplicates().assign(DayNum=TOURNEY_VIEW_DAY)
+    return pd.concat([side, view], ignore_index=True)
+
+
+def histories(g: pd.DataFrame) -> np.ndarray:
+    """(len(all_sides(g)), MAX_HISTORY) rows of side_tokens: the team's games
+    on days strictly before each side's, most recent first, then -1."""
+    side, n_played = all_sides(g), 2 * len(g)
+    out = np.full((len(side), MAX_HISTORY), -1, dtype=np.int64)
     for _, t in side.groupby(["Season", "TeamID"]):
-        t = t.sort_values("DayNum")
+        t = t.sort_values("DayNum", kind="stable")
         rows, day = t.index.to_numpy(), t["DayNum"].to_numpy()
         for r, before in zip(rows, np.searchsorted(day, day, side="left")):
             past = rows[:before][::-1][:MAX_HISTORY]
             out[r, :len(past)] = past
+    if out.max() >= n_played:
+        raise ValueError("a history holds something other than a played game")
     return out
 
 
 def sequence_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
-    """game_arrays plus, for both sides of every game (winners then losers),
-    the history and the row in `table` of every team's ratings that day."""
+    """game_arrays plus, for each of all_sides(games), the history and the row
+    in `table` of every team's ratings that day. "view" gives the side of each
+    (Season, TeamID) on Selection Sunday."""
     arr = game_arrays(games, ratings)
     ratings = ratings.reset_index(drop=True)
-    teams = np.r_[games["WTeamID"], games["LTeamID"]]
+    side = all_sides(games)
     opp = np.r_[games["LTeamID"], games["WTeamID"]]
-    season, day = np.tile(games["Season"], 2), np.tile(games["DayNum"], 2)
     key = pd.MultiIndex.from_frame(ratings[["Season", "DayNum", "TeamID"]])
     hist = histories(games)
     # Past opponents' ratings on the predicted day sit in the same (season,
     # day) block as the team's own, at the opponent's fixed place in it.
     place = ratings.groupby(["Season", "DayNum"]).cumcount().to_numpy()
-    own = key.get_indexer(pd.MultiIndex.from_arrays([season, day, teams]))
-    opp_place = place[key.get_indexer(pd.MultiIndex.from_arrays([season, day, opp]))]
+    own = key.get_indexer(pd.MultiIndex.from_frame(side))
+    played = side.iloc[:len(opp)]
+    opp_place = place[key.get_indexer(pd.MultiIndex.from_frame(played.assign(TeamID=opp)))]
     opp_row = np.where(hist >= 0, (own - place[own])[:, None] + opp_place[hist], 0)
     known = hist >= 0
     table_team = ratings["TeamID"].to_numpy()
     if not (table_team[opp_row[known]] == opp[hist[known]]).all():
         raise ValueError("ratings blocks do not list the same teams in the same order")
     return {**arr, "table": ratings[feature_names()].to_numpy(float), "own": own, "hist": hist,
-            "opp_row": opp_row, "tokens": side_tokens(games), "side_day": day}
+            "opp_row": opp_row, "tokens": side_tokens(games), "side_day": side["DayNum"].to_numpy(),
+            "view": side.iloc[len(opp):].reset_index().set_index(["Season", "TeamID"])["index"]}
 
 
 class SeqNet(ODNet):
@@ -161,20 +172,29 @@ class FittedSeq:
         self.nets, self.inputs, self.n, self.device = nets, inputs, n, device
 
     @torch.no_grad()
-    def win_prob(self, games, site):
-        """P(winner's side wins) for game rows, averaged over seeds."""
+    def side_prob(self, a, b, site):
+        """P(side a beats side b), averaged over seeds."""
         out = []
-        for part in np.array_split(np.asarray(games), max(1, len(games) // 4096)):
-            g = torch.tensor(part, device=self.device)
+        for part in np.array_split(np.arange(len(a)), max(1, len(a) // 4096)):
             s = torch.tensor(site[part], dtype=torch.float32, device=self.device)
-            a, b = self.inputs(g), self.inputs(g + self.n)
+            a_in, b_in = (self.inputs(torch.tensor(x[part], device=self.device)) for x in (a, b))
             ps = []
             for net in self.nets:
                 with torch.autocast(self.device, torch.bfloat16, enabled=self.device == "cuda"):
-                    pa, pb = net(a, b, s)
+                    pa, pb = net(a_in, b_in, s)
                 ps.append(torch.special.ndtr((pa.float() - pb.float()) / net.log_s_margin.exp()))
             out.append(torch.stack(ps).mean(0).cpu().numpy())
         return np.concatenate(out).astype(float)
+
+    def win_prob(self, games, site):
+        """P(winner's side wins) for rows of games."""
+        games = np.asarray(games)
+        return self.side_prob(games, games + self.n, site[games])
+
+    def pairs(self, arr, pairs: pd.DataFrame) -> pd.DataFrame:
+        """Neutral-site p(team_a beats team_b) on Selection Sunday."""
+        a, b = (arr["view"].loc[list(zip(pairs["season"], pairs[c]))].to_numpy() for c in ("team_a", "team_b"))
+        return pairs[["season", "team_a", "team_b"]].assign(p_a_wins=self.side_prob(a, b, np.zeros(len(a))))
 
 
 def fit_sequence(arr: dict, mask, seeds, cfg: SeqConfig = SeqConfig(), device=None, on_epoch=None) -> FittedSeq:
