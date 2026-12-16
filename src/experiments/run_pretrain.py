@@ -19,11 +19,11 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from src.features.asof import feature_names
+from src.features.asof import build, feature_names, load_games
 from src.features.stage1 import build_stage1_features
 from src.ingest.raw import load_tourney_results
 from src.models.loso import default_n_jobs, run_loso
-from src.models.pretrain import CONFIG, ODConfig, fit_od, fit_scaler, load_training_data, od_pairs
+from src.models.pretrain import CONFIG, ODConfig, fit_od, fit_scaler, game_arrays, od_pairs, tourney_view
 from src.models.stage1 import load_params_by_season, v5_model
 from src.score_chalk_brackets import score_pairwise_path
 
@@ -169,7 +169,9 @@ def main(argv=None) -> int:
     p.add_argument("what", choices=["gate", "loso", "forward"])
     p.add_argument("--no-inputs", action="store_true", help="loso: skip the v5-input ablation")
     args = p.parse_args(argv)
-    arr, view = load_training_data()
+    games = load_games()
+    ratings = build(games)  # no roster columns: this network predates them
+    arr, view = game_arrays(games, ratings), tourney_view(ratings)
     if args.what == "gate":
         gate(arr)
         return 0

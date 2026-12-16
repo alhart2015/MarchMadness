@@ -1,0 +1,372 @@
+espn_team_id,kaggle_team_id,espn_name
+2,1120,Auburn
+3,1128,Birmingham-Southern
+5,1412,UAB
+6,1375,South Alabama
+8,1116,Arkansas
+9,1113,Arizona State
+12,1112,Arizona
+13,1142,Cal Poly
+16,1170,Sacramento State
+21,1361,San Diego State
+23,1363,San Jose State
+24,1390,Stanford
+25,1143,California
+26,1417,UCLA
+27,1415,UC Riverside
+28,1471,UC San Diego
+30,1425,USC
+36,1161,Colorado State
+38,1160,Colorado
+41,1163,UConn
+42,1216,Hartford
+43,1463,Yale
+44,1110,American University
+45,1203,George Washington
+46,1207,Georgetown
+47,1224,Howard
+48,1174,Delaware
+50,1197,Florida A&M
+52,1199,Florida State
+55,1240,Jacksonville State
+56,1391,Stetson
+57,1196,Florida
+58,1378,South Florida
+59,1210,Georgia Tech
+61,1208,Georgia
+62,1218,Hawai'i
+66,1235,Iowa State
+68,1129,Boise State
+70,1225,Idaho
+71,1133,Bradley
+77,1321,Northwestern
+79,1356,Southern Illinois
+82,1227,UIC
+84,1231,Indiana
+85,1237,IU Indianapolis
+87,1323,Notre Dame
+88,1475,Southern Indiana
+91,1468,Bellarmine
+93,1293,Murray State
+94,1297,Northern Kentucky
+96,1246,Kentucky
+97,1257,Louisville
+98,1443,Western Kentucky
+99,1261,LSU
+103,1130,Boston College
+104,1131,Boston University
+107,1221,Holy Cross
+108,1217,Harvard
+111,1318,Northeastern
+113,1269,Massachusetts
+116,1291,Mount St. Mary's
+119,1406,Towson
+120,1268,Maryland
+127,1277,Michigan State
+130,1276,Michigan
+135,1278,Minnesota
+139,1387,Saint Louis
+140,1282,Kansas City
+142,1281,Missouri
+145,1279,Ole Miss
+147,1286,Montana State
+149,1285,Montana
+150,1181,Duke
+151,1187,East Carolina
+152,1301,NC State
+153,1314,North Carolina
+154,1448,Wake Forest
+155,1315,North Dakota
+156,1166,Creighton
+158,1304,Nebraska
+159,1171,Dartmouth
+160,1306,New Hampshire
+161,1192,Fairleigh Dickinson
+163,1343,Princeton
+164,1353,Rutgers
+166,1308,New Mexico State
+167,1307,New Mexico
+171,1162,Columbia
+172,1165,Cornell
+179,1382,St. Bonaventure
+183,1393,Syracuse
+189,1132,Bowling Green
+193,1275,Miami (OH)
+194,1326,Ohio State
+195,1325,Ohio
+197,1329,Oklahoma State
+198,1331,Oral Roberts
+201,1328,Oklahoma
+202,1409,Tulsa
+204,1333,Oregon State
+213,1336,Penn State
+218,1396,Temple
+219,1335,Pennsylvania
+221,1338,Pittsburgh
+222,1437,Villanova
+225,1135,Brown
+227,1348,Rhode Island
+228,1155,Clemson
+231,1202,Furman
+232,1158,Charleston
+233,1377,South Dakota
+235,1272,Memphis
+236,1151,Chattanooga
+238,1435,Vanderbilt
+239,1124,Baylor
+242,1349,Rice
+245,1401,Texas A&M
+248,1222,Houston
+249,1317,North Texas
+250,1426,UT Arlington
+251,1400,Texas
+252,1140,BYU
+253,1381,Southern Utah
+254,1428,Utah
+256,1241,James Madison
+257,1350,Richmond
+258,1438,Virginia
+259,1439,Virginia Tech
+261,1436,Vermont
+264,1449,Washington
+265,1450,Washington State
+269,1266,Marquette
+270,1454,Milwaukee
+275,1458,Wisconsin
+276,1267,Marshall
+277,1452,West Virginia
+278,1201,Fresno State
+279,1334,Pacific
+282,1232,Indiana State
+284,1476,Stonehill
+288,1252,Lipscomb
+290,1204,Georgia Southern
+292,1410,UT Rio Grande Valley
+294,1239,Jacksonville
+295,1330,Old Dominion
+299,1253,Long Beach State
+300,1414,UC Irvine
+301,1360,San Diego
+302,1413,UC Davis
+304,1226,Idaho State
+305,1177,DePaul
+309,1418,Louisiana
+311,1263,Maine
+314,1233,Iona
+315,1310,Niagara
+322,1248,Lafayette
+324,1157,Coastal Carolina
+325,1156,Cleveland State
+326,1402,Texas State
+328,1429,Utah State
+331,1186,Eastern Washington
+333,1104,Alabama
+338,1244,Kennesaw State
+339,1191,Evansville
+344,1280,Mississippi State
+349,1119,Army
+350,1423,UNC Wilmington
+356,1228,Illinois
+357,1394,Texas A&M-Corpus Christi
+399,1107,UAlbany
+526,1195,Florida Gulf Coast
+2000,1101,Abilene Christian
+2005,1102,Air Force
+2006,1103,Akron
+2010,1105,Alabama A&M
+2011,1106,Alabama State
+2016,1108,Alcorn State
+2026,1111,App State
+2029,1115,Arkansas-Pine Bluff
+2031,1114,Little Rock
+2032,1117,Arkansas State
+2046,1122,Austin Peay
+2050,1123,Ball State
+2057,1125,Belmont
+2065,1126,Bethune-Cookman
+2066,1127,Binghamton
+2083,1137,Bucknell
+2084,1138,Buffalo
+2086,1139,Butler
+2097,1144,Campbell
+2099,1145,Canisius
+2110,1146,Central Arkansas
+2113,1147,Centenary (LA)
+2115,1148,Central Connecticut
+2116,1416,UCF
+2117,1141,Central Michigan
+2127,1149,Charleston Southern
+2130,1152,Chicago State
+2132,1153,Cincinnati
+2142,1159,Colgate
+2154,1164,Coppin State
+2166,1172,Davidson
+2168,1173,Dayton
+2169,1175,Delaware State
+2172,1176,Denver
+2174,1178,Detroit Mercy
+2181,1179,Drake
+2182,1180,Drexel
+2184,1182,Duquesne
+2193,1190,East Tennessee State
+2197,1183,Eastern Illinois
+2198,1184,Eastern Kentucky
+2199,1185,Eastern Michigan
+2210,1189,Elon
+2217,1193,Fairfield
+2226,1194,Florida Atlantic
+2229,1198,Florida International
+2230,1200,Fordham
+2239,1168,Cal State Fullerton
+2241,1205,Gardner-Webb
+2244,1206,George Mason
+2247,1209,Georgia State
+2250,1211,Gonzaga
+2253,1213,Grand Canyon
+2261,1214,Hampton
+2272,1219,High Point
+2275,1220,Hofstra
+2277,1223,Houston Christian
+2287,1229,Illinois State
+2294,1234,Iowa
+2296,1238,Jackson State
+2305,1242,Kansas
+2306,1243,Kansas State
+2309,1245,Kent State
+2320,1249,Lamar
+2325,1247,La Salle
+2329,1250,Lehigh
+2330,1478,Le Moyne
+2335,1251,Liberty
+2344,1255,Longwood
+2348,1256,Louisiana Tech
+2349,1262,UMass Lowell
+2350,1260,Loyola Chicago
+2351,1258,Loyola Marymount
+2352,1259,Loyola Maryland
+2363,1264,Manhattan
+2368,1265,Marist
+2377,1270,McNeese
+2378,1420,UMBC
+2379,1271,Maryland Eastern Shore
+2382,1273,Mercer
+2385,1479,Mercyhurst
+2390,1274,Miami
+2393,1292,Middle Tennessee
+2400,1290,Mississippi Valley State
+2405,1284,Monmouth
+2413,1287,Morehead State
+2415,1288,Morgan State
+2426,1298,Navy
+2427,1421,UNC Asheville
+2428,1300,North Carolina Central
+2429,1150,Charlotte
+2430,1422,UNC Greensboro
+2433,1419,UL Monroe
+2437,1303,Omaha
+2439,1424,UNLV
+2440,1305,Nevada
+2441,1481,New Haven
+2443,1309,New Orleans
+2447,1311,Nicholls
+2448,1299,North Carolina A&T
+2449,1295,North Dakota State
+2450,1313,Norfolk State
+2453,1466,North Alabama
+2454,1316,North Florida
+2458,1294,Northern Colorado
+2459,1296,Northern Illinois
+2460,1320,Northern Iowa
+2463,1169,Cal State Northridge
+2464,1319,Northern Arizona
+2466,1322,Northwestern State
+2473,1324,Oakland
+2483,1332,Oregon
+2492,1337,Pepperdine
+2501,1339,Portland
+2502,1340,Portland State
+2504,1341,Prairie View A&M
+2506,1342,Presbyterian
+2507,1344,Providence
+2509,1345,Purdue
+2511,1474,Queens University
+2514,1346,Quinnipiac
+2515,1347,Radford
+2520,1351,Rider
+2523,1352,Robert Morris
+2529,1357,Sacred Heart
+2534,1358,Sam Houston
+2535,1359,Samford
+2539,1362,San Francisco
+2540,1364,UC Santa Barbara
+2541,1365,Santa Clara
+2542,1366,Savannah State
+2545,1368,SE Louisiana
+2546,1369,Southeast Missouri State
+2547,1370,Seattle U
+2550,1371,Seton Hall
+2561,1373,Siena
+2565,1188,SIU Edwardsville
+2567,1374,SMU
+2569,1354,South Carolina State
+2571,1355,South Dakota State
+2572,1379,Southern Miss
+2579,1376,South Carolina
+2582,1380,Southern
+2597,1383,St. Francis Brooklyn
+2598,1384,Saint Francis
+2599,1385,St. John's
+2603,1386,Saint Joseph's
+2608,1388,Saint Mary's
+2612,1389,Saint Peter's
+2617,1372,Stephen F. Austin
+2619,1392,Stony Brook
+2623,1283,Missouri State
+2627,1470,Tarleton State
+2628,1395,TCU
+2630,1404,UT Martin
+2633,1397,Tennessee
+2634,1398,Tennessee State
+2635,1399,Tennessee Tech
+2636,1427,UTSA
+2638,1431,UTEP
+2640,1411,Texas Southern
+2641,1403,Texas Tech
+2643,1154,The Citadel
+2649,1405,Toledo
+2653,1407,Troy
+2655,1408,Tulane
+2670,1433,VCU
+2674,1434,Valparaiso
+2678,1440,VMI
+2681,1447,Wagner
+2692,1451,Weber State
+2698,1480,West Georgia
+2710,1442,Western Illinois
+2711,1444,Western Michigan
+2717,1441,Western Carolina
+2724,1455,Wichita State
+2729,1456,William & Mary
+2736,1445,Winston Salem
+2737,1457,Winthrop
+2739,1453,Green Bay
+2747,1459,Wofford
+2750,1460,Wright State
+2751,1461,Wyoming
+2752,1462,Xavier
+2754,1464,Youngstown State
+2755,1212,Grambling
+2771,1467,Merrimack
+2803,1136,Bryant
+2815,1473,Lindenwood
+2837,1477,East Texas A&M
+2856,1465,California Baptist
+2870,1236,Purdue Fort Wayne
+2885,1312,NJIT
+2900,1472,St. Thomas-Minnesota
+2908,1367,South Carolina Upstate
+2916,1230,Incarnate Word
+2934,1167,Cal State Bakersfield
+3084,1430,Utah Valley
+3101,1469,Utah Tech
+112358,1254,Long Island University

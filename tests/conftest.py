@@ -81,6 +81,8 @@ def sample_config():
             "kenpom_csv": "data/raw/kenpom.csv",
             "vegas_dir": "data/raw/vegas",
             "team_overrides": "data/overrides.csv",
+            "espn_teams": "data/espn.csv",
+            "player_games": "data/players.parquet",
         },
         "seasons": {"first_season": 2003, "predict_season": 2027},
         "bracket": {"scoring": [1, 2, 4, 8, 16, 32]},

@@ -1,6 +1,7 @@
-"""The pretrained offense/defense network, a member of v6 and v7 (#69).
+"""The pretrained offense/defense network, a member of v6 to v8 (#69).
 
-Each team's as-of-date ratings (src.features.asof) go through an
+Each team's as-of-date ratings (src.features.asof) and, since v8, what is
+known of its roster (src.features.roster) go through an
 offense tower and a defense tower. A's points are
     mu + O(A) + D(B) + home x site + mix(o-embedding A, d-embedding B),
 and B's by swapping roles, so the expected margin is exactly antisymmetric.
@@ -22,7 +23,9 @@ import pandas as pd
 import torch
 from torch import nn
 
+from src.features import roster
 from src.features.asof import TOURNEY_VIEW_DAY, build, feature_names, load_games
+from src.ingest.espn_players import load_player_games
 from src.models.loso import LAST_REGULAR_DAY
 from src.models.mlp import default_device
 
@@ -39,6 +42,7 @@ class ODConfig:
     weight_decay: float = 1e-2
     batch: int = 2048
     epochs: int = 12
+    roster_dropout: float = 0.0  # share of games whose rosters are hidden in training
 
 
 # Chosen on held-out regular seasons (docs/notes/2026-12-15-pretrain-od.md).
@@ -95,13 +99,30 @@ class Scaler:
         return [i for i, c in enumerate(feature_names()) if c.startswith("rank_")]
 
 
+def hide_rosters(x, scaler: Scaler, share: float):
+    """Standardized inputs x with the roster columns of a random `share` of
+    rows set to what a team without player data has (r_known = 0)."""
+    first, last = len(feature_names()), len(scaler.mean)
+    if not share or first == last:
+        return x
+    blank = torch.zeros(last - first, device=x.device)
+    blank[0] = -scaler.mean[first] / scaler.sd[first]
+    hide = torch.rand(len(x), 1, device=x.device) < share
+    return torch.cat([x[:, :first], torch.where(hide, blank, x[:, first:last]), x[:, last:]], 1)
+
+
 def fit_scaler(x) -> Scaler:
     return Scaler(np.nanmean(x, 0), np.nanstd(x, 0) + 1e-6)
 
 
+def input_names(ratings: pd.DataFrame) -> list[str]:
+    """The ratings, then the roster columns if the frame has them."""
+    return feature_names() + [c for c in roster.roster_names() if c in ratings.columns]
+
+
 def game_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
-    """Both teams' ratings going into each game, row-aligned with games."""
-    cols = feature_names()
+    """Both teams' inputs going into each game, row-aligned with games."""
+    cols = input_names(ratings)
     key = pd.MultiIndex.from_frame(ratings[["Season", "DayNum", "TeamID"]])
     vals = ratings[cols].to_numpy(float)
 
@@ -169,7 +190,7 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weig
         for ep in range(1, cfg.epochs + 1):
             net.train()
             for b in torch.randperm(len(idx), device=dev).split(cfg.batch):
-                pa, pb = net(w[b], l[b], site[b])
+                pa, pb = net(*(hide_rosters(x[b], scaler, cfg.roster_dropout) for x in (w, l)), site[b])
                 m = pa - pb
                 loss = cfg.score_weight * (_nll(ws[b] - ls[b] - m, net.log_s_margin)
                                            + _nll(ws[b] + ls[b] - pa - pb, net.log_s_total))
@@ -189,23 +210,19 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weig
 
 def tourney_view(ratings: pd.DataFrame) -> pd.DataFrame:
     """Ratings through Selection Sunday, indexed by (Season, TeamID)."""
-    return ratings[ratings.DayNum == TOURNEY_VIEW_DAY].set_index(["Season", "TeamID"])[feature_names()]
+    return ratings[ratings.DayNum == TOURNEY_VIEW_DAY].set_index(["Season", "TeamID"])[input_names(ratings)]
 
 
-def load_training_games(through: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(games, as-of ratings) over regular seasons, up to `through`."""
+def load_training_games(through: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """(games, as-of ratings and rosters, player box scores) over regular seasons, up to `through`."""
     games = load_games()
     if games["DayNum"].max() > LAST_REGULAR_DAY:
         raise ValueError("games after Selection Sunday in the regular-season table")
     if through is not None:
         games = games[games["Season"] <= through].reset_index(drop=True)
-    return games, build(games)
-
-
-def load_training_data(through: int | None = None) -> tuple[dict, pd.DataFrame]:
-    """(game_arrays, tourney_view) over regular seasons, up to `through`."""
-    games, ratings = load_training_games(through)
-    return game_arrays(games, ratings), tourney_view(ratings)
+    ratings = build(games)
+    players = load_player_games(games)
+    return games, pd.concat([ratings, roster.build(players, ratings, TOURNEY_VIEW_DAY)], axis=1), players
 
 
 def od_pairs(fitted: FittedOD, view: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:

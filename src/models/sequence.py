@@ -1,11 +1,13 @@
-"""The game-sequence network, a member of v7 (#69, idea 4).
+"""The game-sequence network, a member of v7 and v8 (#69, idea 4).
 
 Each team is read from its earlier games that season, in order: box scores of
 both sides, result, site, closing line, days ago, and the opponent's ratings
 as of the day being predicted. A transformer turns them into a vector that
 feeds the same offense and defense towers as src.models.pretrain, beside the
 team's own as-of-date ratings (ratings=True) or instead of them (False: only
-last season's ratings, rest and games played remain).
+last season's ratings, rest and games played remain). Since v8 it also gets
+the team's roster features and, per past game, how that game's lineup
+compares with the current rotation (src.features.roster).
 
 A history holds only games from days strictly before the predicted one.
 pretrained_members() trains this network and src.models.pretrain's for
@@ -20,10 +22,11 @@ import pandas as pd
 import torch
 from torch import nn
 
+from src.features import roster
 from src.features.asof import STATS, TOURNEY_VIEW_DAY, _sides, feature_names
 from src.models.mlp import default_device
 from src.models.pretrain import (CONFIG, ODConfig, ODNet, PretrainedMember, _nll, field_pairs, fit_od,
-                                 fit_scaler, game_arrays, load_training_games, od_pairs, tourney_view)
+                                 fit_scaler, game_arrays, hide_rosters, input_names, load_training_games, od_pairs, tourney_view)
 
 MAX_HISTORY = 40
 KEEP = ["prior_off", "prior_def", "rest", "games"]  # own inputs when ratings=False
@@ -41,8 +44,10 @@ class SeqConfig(ODConfig):
     game_dropout: float = 0.1  # share of past games hidden in training
 
 
-# Production: "games only" of docs/notes/2026-12-16-sequence-model.md.
-SEQ_CONFIG = SeqConfig(epochs=20, ratings=False)
+# Production: "games only" of docs/notes/2026-12-16-sequence-model.md, with
+# rosters (docs/notes/2026-12-16-player-rosters.md). Rosters are hidden in some
+# training games so that seasons without player data (2003-2005) stay familiar.
+SEQ_CONFIG = SeqConfig(epochs=20, ratings=False, roster_dropout=0.25)
 
 
 def side_tokens(g: pd.DataFrame) -> np.ndarray:
@@ -86,10 +91,11 @@ def histories(g: pd.DataFrame) -> np.ndarray:
     return out
 
 
-def sequence_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
+def sequence_arrays(games: pd.DataFrame, ratings: pd.DataFrame, players: pd.DataFrame | None = None) -> dict:
     """game_arrays plus, for each of all_sides(games), the history and the row
     in `table` of every team's ratings that day. "view" gives the side of each
-    (Season, TeamID) on Selection Sunday."""
+    (Season, TeamID) on Selection Sunday. players adds "lineup", how each past
+    game's lineup compares with the current rotation (src.features.roster)."""
     arr = game_arrays(games, ratings)
     ratings = ratings.reset_index(drop=True)
     side = all_sides(games)
@@ -107,7 +113,9 @@ def sequence_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
     table_team = ratings["TeamID"].to_numpy()
     if not (table_team[opp_row[known]] == opp[hist[known]]).all():
         raise ValueError("ratings blocks do not list the same teams in the same order")
-    return {**arr, "table": ratings[feature_names()].to_numpy(float), "own": own, "hist": hist,
+    if players is not None:
+        arr["lineup"] = roster.lineups(players, side, hist)
+    return {**arr, "table": ratings[input_names(ratings)].to_numpy(float), "own": own, "hist": hist,
             "opp_row": opp_row, "tokens": side_tokens(games), "side_day": side["DayNum"].to_numpy(),
             "view": side.iloc[len(opp):].reset_index().set_index(["Season", "TeamID"])["index"]}
 
@@ -144,7 +152,7 @@ class Inputs:
     def __init__(self, arr, idx, cfg: SeqConfig, dev):
         n = len(arr["season"])
         sides = np.r_[idx, idx + n]
-        scaler = fit_scaler(np.concatenate([arr["w"][idx], arr["l"][idx]]))
+        self.scaler = scaler = fit_scaler(np.concatenate([arr["w"][idx], arr["l"][idx]]))
         t = lambda a: torch.tensor(a, device=dev)
         self.cfg = cfg
         self.table = t(scaler(arr["table"]))
@@ -153,13 +161,26 @@ class Inputs:
         mean[-3:] = 0  # signed columns: zero stays zero
         self.tokens = t(((tok - mean) / sd).astype(np.float32))
         self.own, self.hist, self.opp_row = t(arr["own"]), t(arr["hist"]), t(arr["opp_row"])
+        self.lineup = None
+        if "lineup" in arr:
+            x = arr["lineup"]
+            known = x[sides][x[sides][..., 0] > 0]
+            mean, sd = known.mean(0), known.std(0) + 1e-6
+            mean[0], sd[0] = 0, 1
+            self.lineup = t(((x - mean) / sd * x[..., :1]).astype(np.float32))
         self.day = t(arr["side_day"].astype(np.float32))
-        self.keep = None if cfg.ratings else [feature_names().index(c) for c in KEEP]
+        # Columns of the table: ratings, rosters if any, then missing flags.
+        n_rate, n_in, d = len(feature_names()), arr["table"].shape[1], self.table.shape[1]
+        rosters = list(range(n_rate, n_in))
+        self.keep = None if cfg.ratings else [feature_names().index(c) for c in KEEP] + rosters
+        # Past opponents are described by their ratings alone.
+        self.opp = [i for i in range(d) if i not in rosters]
 
     @property
     def dims(self):
         d = self.table.shape[1]
-        return (d if self.keep is None else len(self.keep)), self.tokens.shape[1] + d + 3
+        return (d if self.keep is None else len(self.keep)), self.tokens.shape[1] + len(self.opp) + 3 + (
+            0 if self.lineup is None else self.lineup.shape[2])
 
     def __call__(self, side, training=False):
         hist = self.hist[side]
@@ -172,10 +193,15 @@ class Inputs:
                             torch.arange(width, device=ago.device).expand_as(ago) / 30], -1)
         if not self.cfg.order:
             when = torch.zeros_like(when)
-        tokens = torch.cat([self.tokens[at], self.table[self.opp_row[side][:, :width]], when], -1)
+        tokens = [self.tokens[at], self.table[self.opp_row[side][:, :width]][..., self.opp], when]
+        if self.lineup is not None:
+            tokens.append(self.lineup[side][:, :width])
+        tokens = torch.cat(tokens, -1)
         if training and self.cfg.game_dropout:
             hidden = hidden | (torch.rand(hidden.shape, device=hidden.device) < self.cfg.game_dropout)
         own = self.table[self.own[side]]
+        if training:
+            own = hide_rosters(own, self.scaler, self.cfg.roster_dropout)
         return (own if self.keep is None else own[:, self.keep]), tokens, hidden
 
 
@@ -254,8 +280,8 @@ def pretrained_members(feature_matrix: pd.DataFrame, seeds, through: int | None 
     stays out, as it does for the other members."""
     if through is None:
         through = int(feature_matrix["Season"].max())
-    games, ratings = load_training_games(through)
-    arr = sequence_arrays(games, ratings)
+    games, ratings, players = load_training_games(through)
+    arr = sequence_arrays(games, ratings, players)
     every, last = np.ones(len(games), bool), int(games["Season"].max())
     pairs = field_pairs(feature_matrix, last)
     od = od_pairs(fit_od(arr, every, seeds, cfg), tourney_view(ratings), pairs)
