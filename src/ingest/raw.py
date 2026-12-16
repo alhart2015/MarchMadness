@@ -203,8 +203,8 @@ def filter_vegas_to_pre_tournament(
     Tournament lines must not feed per-team-season Vegas aggregates, or
     season S's tournament outcomes leak into its LOSO test features (the
     2026-05-04 leak). Rows with an unknown season or unparseable date are
-    kept, with a warning, so a data hiccup cannot silently delete
-    regular-season rows.
+    passed through with a warning; attach_lines cannot match them to a
+    game, and raises if a season has too many.
     """
     if seasons_csv_path is None:
         seasons_csv_path = data_path("mania_dir") / "MSeasons.csv"
@@ -238,8 +238,8 @@ def filter_vegas_to_pre_tournament(
     if n_unknown_season:
         unknown = sorted({int(s) for s in vegas_df["season"] if int(s) not in day_zero})
         print(f"  warning: {n_unknown_season} Vegas rows have unknown "
-              f"DayZero (seasons {unknown}); keeping them")
+              f"DayZero (seasons {unknown}); they cannot be matched to games")
     if n_unparseable_date:
         print(f"  warning: {n_unparseable_date} Vegas rows have "
-              f"unparseable dates; keeping them")
+              f"unparseable dates; they cannot be matched to games")
     return vegas_df.loc[pd.Series(keep, index=vegas_df.index)].copy()

@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import data_path
-from src.ingest.raw import MASSEY_SYSTEMS, load_vegas_lines
+from src.ingest.raw import MASSEY_SYSTEMS, filter_vegas_to_pre_tournament, load_vegas_lines
 from src.ingest.team_mapping import TeamResolver, resolve_vegas_names
 from src.ingest.vegas_lines import attach_lines
 
@@ -36,7 +36,7 @@ def load_games() -> pd.DataFrame:
     g = pd.read_csv(mania / "MRegularSeasonDetailedResults.csv")
     g["site"] = g["WLoc"].map({"H": 1, "A": -1, "N": 0})
 
-    v = load_vegas_lines()
+    v = filter_vegas_to_pre_tournament(load_vegas_lines())
     resolver = TeamResolver(pd.read_csv(mania / "MTeams.csv"),
                             pd.read_csv(mania / "MTeamSpellings.csv", encoding="latin-1"),
                             pd.read_csv(data_path("team_overrides")))
