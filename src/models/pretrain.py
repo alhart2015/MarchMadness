@@ -248,7 +248,10 @@ def pretrained_member(feature_matrix: pd.DataFrame, seeds, through: int | None =
                       cfg: ODConfig = CONFIG) -> PretrainedMember:
     """Train the network and predict every pair of teams in each season of
     feature_matrix. through: the last season it may see (a forecast's
-    target); None, all of them, is for LOSO."""
+    target); None, for LOSO, is the last one in feature_matrix, so a season
+    whose field is not set yet stays out, as it does for the other members."""
+    if through is None:
+        through = int(feature_matrix["Season"].max())
     arr, view = load_training_data(through)
     fitted = fit_od(arr, np.ones(len(arr["season"]), bool), seeds, cfg)
     last = int(arr["season"].max())

@@ -104,11 +104,14 @@ def test_forecast_rejects_a_network_that_saw_later_seasons():
     assert forecast_pairwise(fs, blend3(2005), 2005, TEAMS).p_a_wins.between(0, 1).all()
 
 
-def test_pretrained_member_trains_only_through_the_target(monkeypatch):
-    """Changing every later game leaves a forecast's network unchanged."""
+@pytest.mark.parametrize("seeded, through", [((2030, 2031, 2032), 2031), ((2030, 2031), None)],
+                         ids=["forecast", "season without seeds yet"])
+def test_pretrained_member_stops_at_its_last_season(monkeypatch, seeded, through):
+    """Later games change nothing: those after a forecast's target, or, for
+    LOSO, those of a season whose field is not set (no feature rows)."""
     import src.models.pretrain as pretrain
     games = _games(seasons=(2030, 2031, 2032))
-    fm = pd.DataFrame([(s, 1000 + t) for s in (2030, 2031, 2032) for t in range(12)],
+    fm = pd.DataFrame([(s, 1000 + t) for s in seeded for t in range(12)],
                       columns=["Season", "TeamID"])
     ranks = pd.concat([RANKS.assign(Season=2030, SystemName=s) for s in SYSTEMS])
     build = pretrain.build
@@ -117,7 +120,7 @@ def test_pretrained_member_trains_only_through_the_target(monkeypatch):
 
     def member(g):
         monkeypatch.setattr(pretrain, "load_games", lambda: g)
-        return pretrained_member(fm, [0], through=2031, cfg=ODConfig(hidden=8, epochs=1, batch=64))
+        return pretrained_member(fm, [0], through=through, cfg=ODConfig(hidden=8, epochs=1, batch=64))
     a = member(games)
     b = member(games.assign(WScore=games.WScore.where(games.Season < 2032, 150)))
     assert a.last_season == 2031 and set(a.p.index.get_level_values("season")) == {2030, 2031}
