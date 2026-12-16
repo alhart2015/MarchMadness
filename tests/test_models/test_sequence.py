@@ -2,9 +2,10 @@
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 
 from src.features.asof import SYSTEMS, build
-from src.models.sequence import SeqConfig, all_sides, fit_sequence, histories, sequence_arrays, side_tokens
+from src.models.sequence import SeqConfig, SeqNet, all_sides, fit_sequence, histories, sequence_arrays, side_tokens
 
 SMALL = dict(hidden=16, width=16, heads=2, layers=1, epochs=2, batch=64, dropout=0.0, game_dropout=0.0)
 
@@ -85,3 +86,20 @@ def test_swapping_the_teams_flips_the_probability(games):
     pairs = pd.DataFrame({"season": 2031, "team_a": [1, 2], "team_b": [5, 7]})
     back = pairs.rename(columns={"team_a": "team_b", "team_b": "team_a"})
     np.testing.assert_allclose(f.pairs(arr, back).p_a_wins, 1 - f.pairs(arr, pairs).p_a_wins, atol=1e-5)
+
+
+@pytest.mark.parametrize("training", [True, False])
+def test_scores_are_not_rounded_by_mixed_precision(training):
+    """bfloat16 near 70 points has steps of 0.5; scores must be finer, and
+    predictions must not use it at all."""
+    torch.manual_seed(0)
+    net = SeqNet(5, 7, SeqConfig(**SMALL), amp=True).train(training)
+    side = lambda: (torch.randn(200, 5), torch.randn(200, 6, 7), torch.zeros(200, 6, dtype=torch.bool))
+    a, b, site = side(), side(), torch.zeros(200)
+    with torch.no_grad():
+        scores = torch.cat(net(a, b, site))
+        net.amp = False
+        exact = torch.cat(net(a, b, site))
+    assert scores.dtype == torch.float32
+    assert (scores * 8 != (scores * 8).round()).float().mean() > 0.9
+    np.testing.assert_allclose(scores, exact, atol=0.1 if training else 0)

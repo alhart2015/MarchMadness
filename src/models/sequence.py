@@ -113,10 +113,14 @@ def sequence_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
 
 
 class SeqNet(ODNet):
-    """ODNet whose towers read (own inputs, encoded history)."""
+    """ODNet whose towers read (own inputs, encoded history).
 
-    def __init__(self, d_own, d_token, cfg: SeqConfig):
+    Only the encoder, and only in training, runs in bfloat16 (for speed).
+    Scores must not: bfloat16 values near 70 are 0.5 points apart."""
+
+    def __init__(self, d_own, d_token, cfg: SeqConfig, amp: bool = False):
         super().__init__(d_own + cfg.width, cfg)
+        self.amp = amp
         w = cfg.width
         self.embed = nn.Sequential(nn.Linear(d_token, 2 * w), nn.GELU(), nn.Linear(2 * w, w))
         self.query = nn.Linear(d_own, w)
@@ -127,10 +131,11 @@ class SeqNet(ODNet):
 
     def team(self, x):
         own, tokens, hidden = x
-        seq = torch.cat([self.query(own)[:, None], self.embed(tokens)], 1)
-        mask = torch.cat([torch.zeros_like(hidden[:, :1]), hidden], 1)
-        h = self.norm(self.encoder(seq, src_key_padding_mask=mask)[:, 0])
-        return super().team(torch.cat([own, h], 1))
+        with torch.autocast(own.device.type, torch.bfloat16, enabled=self.amp and self.training):
+            seq = torch.cat([self.query(own)[:, None], self.embed(tokens)], 1)
+            mask = torch.cat([torch.zeros_like(hidden[:, :1]), hidden], 1)
+            h = self.encoder(seq, src_key_padding_mask=mask)[:, 0]
+        return super().team(torch.cat([own, self.norm(h.float())], 1))
 
 
 class Inputs:
@@ -187,9 +192,8 @@ class FittedSeq:
             a_in, b_in = (self.inputs(torch.tensor(x[part], device=self.device)) for x in (a, b))
             ps = []
             for net in self.nets:
-                with torch.autocast(self.device, torch.bfloat16, enabled=self.device == "cuda"):
-                    pa, pb = net(a_in, b_in, s)
-                ps.append(torch.special.ndtr((pa.float() - pb.float()) / net.log_s_margin.exp()))
+                pa, pb = net(a_in, b_in, s)
+                ps.append(torch.special.ndtr((pa - pb) / net.log_s_margin.exp()))
             out.append(torch.stack(ps).mean(0).cpu().numpy())
         return np.concatenate(out).astype(float)
 
@@ -215,16 +219,14 @@ def fit_sequence(arr: dict, mask, seeds, cfg: SeqConfig = SeqConfig(), device=No
     nets = []
     for seed in seeds:
         torch.manual_seed(seed)
-        net = SeqNet(*inputs.dims, cfg).to(dev)
+        net = SeqNet(*inputs.dims, cfg, amp=dev.startswith("cuda")).to(dev)
         opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
         sched = torch.optim.lr_scheduler.OneCycleLR(
             opt, cfg.lr * 2, total_steps=cfg.epochs * -(-len(idx) // cfg.batch))
         for ep in range(1, cfg.epochs + 1):
             net.train()
             for b in torch.randperm(len(idx), device=dev).split(cfg.batch):
-                with torch.autocast(dev, torch.bfloat16, enabled=dev == "cuda"):
-                    pa, pb = net(inputs(rows[b], True), inputs(rows[b] + n, True), site[b])
-                pa, pb = pa.float(), pb.float()
+                pa, pb = net(inputs(rows[b], True), inputs(rows[b] + n, True), site[b])
                 m = pa - pb
                 loss = cfg.score_weight * (_nll(ws[b] - ls[b] - m, net.log_s_margin)
                                            + _nll(ws[b] + ls[b] - pa - pb, net.log_s_total))
