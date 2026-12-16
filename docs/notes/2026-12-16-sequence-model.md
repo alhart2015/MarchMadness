@@ -3,7 +3,7 @@
 **Verdict: ADOPTED as v7.** Averaging v6's network half and half with one
 that reads a team's games one by one improves held-out regular-season log
 loss by about 0.001, at more than 4 standard errors. Alone, the new network
-gains 0.0006 to 0.0008, and only the version that also sees the team's
+gains 0.0007 to 0.0009, and only the version that also sees the team's
 ratings clears the gate. Inside the blend the average is worth 0.0000 to
 0.0003 on tournaments: small, in the expected direction, and within noise.
 
@@ -35,18 +35,18 @@ six season folds (a wider network was dropped there) and judged on the other fiv
 
 | Setup | Seeds 42-43 (se) | Seeds 47-48 (se) | Day >= 100 |
 |---|---|---|---|
-| Games + ratings | -0.00080 (0.00021) | -0.00074 (0.00022) | -0.00004 / -0.00005 |
-| ... half with v6's network | -0.00074 (0.00013) | -0.00071 (0.00013) | -0.00011 / -0.00012 |
-| Games + ratings, dropout 0.3 | -0.00022 (0.00020) | -0.00025 (0.00018) | +0.00063 / +0.00058 |
-| ... half with v6's network | -0.00040 (0.00011) | -0.00042 (0.00010) | +0.00022 / +0.00020 |
-| Games only | -0.00064 (0.00040) | -0.00071 (0.00043) | -0.00054 / -0.00065 |
-| **... half with v6's network** | **-0.00103 (0.00023)** | **-0.00105 (0.00025)** | -0.00058 / -0.00063 |
-| Games + ratings, order hidden | -0.00051 (0.00022) | -0.00053 (0.00023) | +0.00020 / +0.00018 |
-| ... half with v6's network | -0.00059 (0.00013) | -0.00060 (0.00014) | +0.00002 / +0.00001 |
+| Games + ratings | -0.00089 (0.00022) | -0.00087 (0.00023) | -0.00012 / -0.00017 |
+| ... half with v6's network | -0.00077 (0.00014) | -0.00076 (0.00014) | -0.00014 / -0.00016 |
+| Games + ratings, dropout 0.3 | -0.00031 (0.00018) | -0.00029 (0.00018) | +0.00050 / +0.00048 |
+| ... half with v6's network | -0.00042 (0.00011) | -0.00041 (0.00011) | +0.00018 / +0.00017 |
+| Games only | -0.00073 (0.00040) | -0.00081 (0.00042) | -0.00066 / -0.00070 |
+| **... half with v6's network** | **-0.00105 (0.00023)** | **-0.00108 (0.00024)** | -0.00063 / -0.00064 |
+| Games + ratings, order hidden | -0.00066 (0.00020) | -0.00065 (0.00022) | +0.00009 / +0.00001 |
+| ... half with v6's network | -0.00064 (0.00012) | -0.00063 (0.00013) | -0.00001 / -0.00005 |
 | v6's network, four seeds | -0.00001 (0.00002) | -0.00001 (0.00003) | +0.00002 / -0.00003 |
 
 Averaging alone (four seeds) explains none of it. Hiding the order keeps
-about two thirds of the gain of "games + ratings".
+about three quarters of the gain of "games + ratings".
 
 ## Tournaments: no harm, gain too small to resolve
 
@@ -58,22 +58,31 @@ secondary. Change in log loss against v6, seed sets A (42-46) / B (47-51):
 | | LOSO, 1516 games (se) | Forward only 2013-2026, 870 games (se) |
 |---|---|---|
 | v6 log loss | 0.5412 / 0.5416 | 0.5472 / 0.5471 |
-| **Primary: games only in the blend** | **-0.0003 / -0.0001 (0.0002)** | **-0.0001 / -0.0000 (0.0003)** |
+| **Primary: games only in the blend** | **-0.0002 / -0.0002 (0.0002)** | **-0.0001 / -0.0000 (0.0003)** |
 | Games + ratings in the blend | -0.0001 / -0.0002 (0.0001) | -0.0000 / -0.0001 (0.0001) |
-| Games only, alone | +0.0008 / +0.0010 (0.0023) | -0.0014 / -0.0011 (0.0034 / 0.0033) |
-| Games + ratings, alone | +0.0015 / +0.0006 (0.0023 / 0.0022) | -0.0017 / -0.0018 (0.0032) |
+| Games only, alone | +0.0009 / +0.0008 (0.0023) | -0.0020 / -0.0011 (0.0033) |
+| Games + ratings, alone | +0.0012 / +0.0003 (0.0022 / 0.0021) | -0.0018 / -0.0017 (0.0032) |
 
-Bracket points for the primary: LOSO 2156 -> 2170 / 2169 -> 2131, forward
-1142 -> 1151 / 1138 -> 1140. All inside the 90-point noise floor, as are the
+Bracket points for the primary: LOSO 2156 -> 2170 / 2169 -> 2163, forward
+1142 -> 1151 / 1138 -> 1144. All inside the 90-point noise floor, as are the
 single networks' totals.
+
+## Corrected: score rounding
+
+The first run had the towers in bfloat16, which rounds a score near 70 to the
+nearest 0.5 points, in training and prediction. Review of #75 caught it; the
+scores are now float32 and predictions use no mixed precision. Every number
+above is from the rerun, with the same setups, candidates and rule. The fix
+moved the primary's gate result from -0.00103 / -0.00105 to -0.00105 /
+-0.00108 and no verdict changed.
 
 ## Reading
 
-- The sizes agree: a gain of 0.0006 to 0.0010 in a member holding a third of
+- The sizes agree: a gain of 0.0006 to 0.0011 in a member holding a third of
   the blend should be worth roughly 0.0002 to 0.0003. 1,516 tournament games
   cannot resolve that, so the evidence for adopting is the regular-season
-  gate, with tournaments only a check for harm. Season counts there (13 and
-  11 of 23 better) are a coin flip.
+  gate, with tournaments only a check for harm. Season counts there (14 and
+  13 of 23 better) are a coin flip.
 - Adoption rule (user, 2026-12-16): any improvement that clears noise goes
   in, however small, unless it has an extreme cost such as training time.
 - Either sequence network alone is about level with all of v6 on tournaments

@@ -36,7 +36,7 @@ as a leak until shown otherwise.
 
 Honest baselines (locked env; v4 and Vegas over 22 seasons 2003-2025
 excl. 2020, v5 to v7 over 23 with 2026 -- on the 22 alone v7 is 0.5443,
-2067 pts; v7 on seeds 47-51: 0.5415, 2131 pts, ECE 0.019):
+2067 pts; v7 on seeds 47-51: 0.5414, 2163 pts, ECE 0.020):
 
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
@@ -44,7 +44,7 @@ excl. 2020, v5 to v7 over 23 with 2026 -- on the 22 alone v7 is 0.5443,
 | Stage 1 "v4" (XGB alone; retired 2026-12-15) | 1931 | 0.5545 (acc 70.8%) | 0.024 |
 | Stage 1 "v5" (XGB + margin MLP; 23 seasons) | 2091 | 0.5432 (acc 71.1%) | 0.023 |
 | Stage 1 "v6" (v5 + pretrained network; 23 seasons) | 2156 | 0.5412 (acc 71.3%) | 0.020 |
-| **Stage 1 "v7" (`pairwise_v7.csv`, production, 23 seasons)** | **2170** | **0.5409** (acc 71.4%) | 0.022 |
+| **Stage 1 "v7" (`pairwise_v7.csv`, production, 23 seasons)** | **2170** | **0.5409** (acc 71.4%) | 0.020 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moved
 v4 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
