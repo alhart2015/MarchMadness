@@ -65,10 +65,11 @@ def test_a_hidden_roster_looks_like_a_team_without_player_data():
     x[:10, k:] = [0, *[np.nan] * (r - 1)]
     scaler = fit_scaler(x)
     z = torch.tensor(scaler(x))
-    np.testing.assert_allclose(hide_rosters(z, scaler, 1.0)[10:, k:k + r], z[:40, k:k + r][:1].expand(40, r), atol=1e-5)
-    np.testing.assert_array_equal(hide_rosters(z, scaler, 1.0)[:, :k], z[:, :k])
-    some = (hide_rosters(z.repeat(40, 1), scaler, 0.25) != z.repeat(40, 1)).any(1).float().mean()
-    assert 0.12 < some < 0.28  # a fifth have nothing to hide
+    hide = torch.arange(50)[:, None] >= 30
+    out = hide_rosters(z, scaler, hide)
+    np.testing.assert_allclose(out[30:, k:k + r], z[:1, k:k + r].expand(20, r), atol=1e-5)
+    np.testing.assert_array_equal(out[:30], z[:30])
+    np.testing.assert_array_equal(out[:, :k], z[:, :k])
 
 
 def test_blend_needs_the_same_pairs():

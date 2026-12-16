@@ -26,7 +26,8 @@ from src.features import roster
 from src.features.asof import STATS, TOURNEY_VIEW_DAY, _sides, feature_names
 from src.models.mlp import default_device
 from src.models.pretrain import (CONFIG, ODConfig, ODNet, PretrainedMember, _nll, field_pairs, fit_od,
-                                 fit_scaler, game_arrays, hide_rosters, input_names, load_training_games, od_pairs, tourney_view)
+                                 fit_scaler, game_arrays, hide_rosters, input_names, load_training_games, od_pairs,
+                                 some_rows, tourney_view)
 
 MAX_HISTORY = 40
 KEEP = ["prior_off", "prior_def", "rest", "games"]  # own inputs when ratings=False
@@ -42,6 +43,7 @@ class SeqConfig(ODConfig):
     heads: int = 4
     order: bool = True       # False: hide when each game was played
     game_dropout: float = 0.1  # share of past games hidden in training
+    roster_dropout: float = 0.0  # share of teams whose rosters and lineups are hidden in training
 
 
 # Production: "games only" of docs/notes/2026-12-16-sequence-model.md, with
@@ -165,13 +167,15 @@ class Inputs:
         if "lineup" in arr:
             x = arr["lineup"]
             known = x[sides][x[sides][..., 0] > 0]
-            mean, sd = known.mean(0), known.std(0) + 1e-6
-            mean[0], sd[0] = 0, 1
+            mean, sd = np.zeros(x.shape[2]), np.ones(x.shape[2])
+            if len(known):  # none when training stops before the player data starts
+                mean[1:], sd[1:] = known[:, 1:].mean(0), known[:, 1:].std(0) + 1e-6
             self.lineup = t(((x - mean) / sd * x[..., :1]).astype(np.float32))
         self.day = t(arr["side_day"].astype(np.float32))
         # Columns of the table: ratings, rosters if any, then missing flags.
         n_rate, n_in, d = len(feature_names()), arr["table"].shape[1], self.table.shape[1]
         rosters = list(range(n_rate, n_in))
+        self.has_roster = bool(rosters)
         self.keep = None if cfg.ratings else [feature_names().index(c) for c in KEEP] + rosters
         # Past opponents are described by their ratings alone.
         self.opp = [i for i in range(d) if i not in rosters]
@@ -193,15 +197,18 @@ class Inputs:
                             torch.arange(width, device=ago.device).expand_as(ago) / 30], -1)
         if not self.cfg.order:
             when = torch.zeros_like(when)
+        own = self.table[self.own[side]]
+        no_roster = None
+        if training and self.cfg.roster_dropout and self.has_roster:
+            no_roster = some_rows(own, self.cfg.roster_dropout)
+            own = hide_rosters(own, self.scaler, no_roster)
         tokens = [self.tokens[at], self.table[self.opp_row[side][:, :width]][..., self.opp], when]
         if self.lineup is not None:
-            tokens.append(self.lineup[side][:, :width])
+            lineup = self.lineup[side][:, :width]
+            tokens.append(lineup if no_roster is None else lineup * ~no_roster[..., None])
         tokens = torch.cat(tokens, -1)
         if training and self.cfg.game_dropout:
             hidden = hidden | (torch.rand(hidden.shape, device=hidden.device) < self.cfg.game_dropout)
-        own = self.table[self.own[side]]
-        if training:
-            own = hide_rosters(own, self.scaler, self.cfg.roster_dropout)
         return (own if self.keep is None else own[:, self.keep]), tokens, hidden
 
 

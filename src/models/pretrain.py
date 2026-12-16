@@ -42,7 +42,6 @@ class ODConfig:
     weight_decay: float = 1e-2
     batch: int = 2048
     epochs: int = 12
-    roster_dropout: float = 0.0  # share of games whose rosters are hidden in training
 
 
 # Chosen on held-out regular seasons (docs/notes/2026-12-15-pretrain-od.md).
@@ -99,15 +98,17 @@ class Scaler:
         return [i for i, c in enumerate(feature_names()) if c.startswith("rank_")]
 
 
-def hide_rosters(x, scaler: Scaler, share: float):
-    """Standardized inputs x with the roster columns of a random `share` of
-    rows set to what a team without player data has (r_known = 0)."""
+def some_rows(x, share: float):
+    """A random `share` of x's rows, as a mask of shape (len(x), 1)."""
+    return torch.rand(len(x), 1, device=x.device) < share
+
+
+def hide_rosters(x, scaler: Scaler, hide):
+    """Standardized inputs x with the roster columns of the rows in the mask
+    `hide` set to what a team without player data has (r_known = 0)."""
     first, last = len(feature_names()), len(scaler.mean)
-    if not share or first == last:
-        return x
     blank = torch.zeros(last - first, device=x.device)
     blank[0] = -scaler.mean[first] / scaler.sd[first]
-    hide = torch.rand(len(x), 1, device=x.device) < share
     return torch.cat([x[:, :first], torch.where(hide, blank, x[:, first:last]), x[:, last:]], 1)
 
 
@@ -190,7 +191,7 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weig
         for ep in range(1, cfg.epochs + 1):
             net.train()
             for b in torch.randperm(len(idx), device=dev).split(cfg.batch):
-                pa, pb = net(*(hide_rosters(x[b], scaler, cfg.roster_dropout) for x in (w, l)), site[b])
+                pa, pb = net(w[b], l[b], site[b])
                 m = pa - pb
                 loss = cfg.score_weight * (_nll(ws[b] - ls[b] - m, net.log_s_margin)
                                            + _nll(ws[b] + ls[b] - pa - pb, net.log_s_total))

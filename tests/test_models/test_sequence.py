@@ -6,7 +6,8 @@ import torch
 
 from src.features import roster
 from src.features.asof import SYSTEMS, TOURNEY_VIEW_DAY, build
-from src.models.sequence import SeqConfig, SeqNet, all_sides, fit_sequence, histories, sequence_arrays, side_tokens
+from src.models.sequence import (KEEP, Inputs, SeqConfig, SeqNet, all_sides, fit_sequence, histories,
+                                 sequence_arrays, side_tokens)
 from tests.test_features.test_roster import player_games
 
 SMALL = dict(hidden=16, width=16, heads=2, layers=1, epochs=2, batch=64, dropout=0.0, game_dropout=0.0)
@@ -114,3 +115,25 @@ def test_scores_are_not_rounded_by_mixed_precision(training):
     assert scores.dtype == torch.float32
     assert (scores * 8 != (scores * 8).round()).float().mean() > 0.9
     np.testing.assert_allclose(scores, exact, atol=0.1 if training else 0)
+
+
+def test_hidden_rosters_hide_the_lineups_too(games):
+    """A training input with its roster hidden equals a team without any."""
+    players = player_games(games)
+    arr, none = _arrays(games, players), _arrays(games, players[:0])
+    idx, side = np.arange(len(games)), torch.arange(len(games), 2 * len(games))
+    cfg = SeqConfig(ratings=False, roster_dropout=1.0, **SMALL)
+    inputs = Inputs(arr, idx, cfg, "cpu")
+    own, tokens, _ = inputs(side, training=True)
+    _, seen, _ = inputs(side)
+    blank = Inputs(none, idx, cfg, "cpu")(side)[1]
+    np.testing.assert_allclose(tokens[..., -3:], blank[..., -3:])
+    assert (seen[..., -3] == 1).any() and (tokens[..., -3:] == 0).all()
+    assert (own[:, len(KEEP):] == own[:1, len(KEEP):]).all()
+
+
+def test_inputs_are_finite_when_training_predates_the_player_data(games):
+    players = player_games(games)
+    arr = _arrays(games, players[players.Season == 2031])
+    inputs = Inputs(arr, np.flatnonzero(games.Season == 2030), SeqConfig(ratings=False, **SMALL), "cpu")
+    assert all(torch.isfinite(x.float()).all() for x in inputs(torch.arange(2 * len(games))))

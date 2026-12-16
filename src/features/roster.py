@@ -20,6 +20,7 @@ import pandas as pd
 
 HALF_LIFE = 6         # games, for a player's share of the current rotation
 SHRINK_MINUTES = 200  # at a teammate-average rate
+MIN_BOXES = 0.5       # share of a team's games with a box score to call its roster known
 REGULAR = 0.10        # share of team minutes (20 a game) that makes a regular
 
 
@@ -106,34 +107,47 @@ def _rotation(share: np.ndarray) -> np.ndarray:
     return w
 
 
-def previous(past: pd.DataFrame, season: int, who) -> pd.DataFrame:
-    """last_season rows of these players from season - 1, else season - 2."""
+def previous(past: pd.DataFrame, season: int, who, reference: int) -> pd.DataFrame:
+    """last_season rows of these players from season - 1, else season - 2.
+
+    reference: the team's own last season. Share is zero in rows from any
+    other, so that a team's shares never add up to more than one season."""
     one, two = (past.reindex(pd.MultiIndex.from_product([[season - k], who])).reset_index(drop=True) for k in (1, 2))
+    for k, rows in ((1, one), (2, two)):
+        if season - k != reference:
+            rows["Share"] = rows["Share"].where(rows["Share"].isna(), 0.0)
     return one.where(one["TeamID"].notna(), two)
 
 
 def build(players: pd.DataFrame, ratings: pd.DataFrame, view_day: int) -> pd.DataFrame:
     """roster_names() columns, row-aligned with ratings (asof.build's output).
 
-    A season whose previous one has no player data counts as having none
-    itself, so a missing roster always looks the same."""
+    A roster is known only if box scores cover MIN_BOXES of the team's games so
+    far and of its last season (the latest of the previous two it played, as
+    the Ivy League skipped 2021). Otherwise every column is missing, so an
+    unknown roster always looks the same."""
     names = roster_names()
-    final = ratings[ratings["DayNum"] == view_day].set_index(["Season", "TeamID"])[["off_eff", "def_eff"]]
-    past = last_season(players, final)
-    covered = set(past.index.get_level_values(0))
+    final = ratings[ratings["DayNum"] == view_day].set_index(["Season", "TeamID"])
+    boxes = players.drop_duplicates(["Season", "TeamID", "DayNum"]).groupby(["Season", "TeamID"]).size()
+    covered = (boxes.reindex(final.index).fillna(0) >= MIN_BOXES * final["games"]) & (final["games"] > 0)
+    at = pd.MultiIndex.from_frame(players[["Season", "TeamID"]])
+    past = last_season(players[covered.reindex(at).fillna(False).to_numpy(bool)], final)
+    covered = covered.to_dict()
+    n_games = ratings["games"].to_numpy(float)
     out = np.full((len(ratings), len(names)), np.nan)
     out[:, 0] = 0
     rows = ratings.reset_index(drop=True).groupby(["Season", "TeamID"]).indices
     days = ratings["DayNum"].to_numpy()
     p = players.assign(Score=game_score(players))
     for (season, team), g in p.groupby(["Season", "TeamID"]):
-        if (season, team) not in rows or season - 1 not in covered:
+        reference = season - 1 if (season - 1, team) in covered else season - 2
+        if (season, team) not in rows or not covered.get((reference, team), False):
             continue
         day, who, minutes, score = _by_game(g)
-        f = team_states(minutes, score, previous(past, season, who), team)
+        f = team_states(minutes, score, previous(past, season, who, reference), team)
         at = rows[season, team]
         played = np.searchsorted(day, days[at], side="left")  # games strictly before
-        ok = played > 0
+        ok = (played > 0) & (played >= MIN_BOXES * n_games[at])
         out[at[ok]] = f[played[ok] - 1]
     return pd.DataFrame(out, columns=names)
 

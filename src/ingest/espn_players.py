@@ -34,6 +34,8 @@ STATS = {"minutes": "Min", "points": "Pts", "field_goals_made": "FGM", "field_go
 KEYS = ["Season", "DayNum", "TeamID", "PlayerID"]
 # A team's minutes in a complete box: 200, plus 25 per overtime, with slack.
 MIN_TEAM_MINUTES = 190
+LATE_DAYS = 14
+COMPLETE_FROM = 2018  # earlier, a few teams have almost no boxes
 MIN_COVERAGE = 0.8  # 2005, the thinnest season, has 0.86
 
 
@@ -73,22 +75,29 @@ def load_team_ids() -> dict[int, int]:
     return dict(zip(t["espn_team_id"], t["kaggle_team_id"]))
 
 
-def coverage(players: pd.DataFrame, games: pd.DataFrame) -> pd.Series:
-    """Share of team-games with a box score, by season."""
-    have = players.drop_duplicates(KEYS[:3]).groupby("Season").size()
-    return (have / (2 * games.groupby("Season").size())).reindex(sorted(have.index))
+def coverage(players: pd.DataFrame, games: pd.DataFrame, by=("Season",)) -> pd.Series:
+    """Share of team-games with a box score, by season or (Season, TeamID)."""
+    side = pd.concat([games[["Season", "DayNum", f"{c}TeamID"]].set_axis(KEYS[:3], axis=1) for c in "WL"])
+    have = pd.MultiIndex.from_frame(players[KEYS[:3]].drop_duplicates())
+    side["box"] = pd.MultiIndex.from_frame(side).isin(have)
+    return side.groupby(list(by))["box"].mean()
 
 
 def check_coverage(players: pd.DataFrame, games: pd.DataFrame) -> None:
-    """Raise if a season of games since FIRST lacks box scores, e.g. because
-    player_games was not rebuilt after a data drop. A team without them would
-    silently be rated as if nothing were known about its roster."""
+    """Raise if games since FIRST lack box scores: a season as a whole, its
+    last LATE_DAYS days (player_games not rebuilt after a data drop), or, from
+    COMPLETE_FROM on, one team (a wrong id in data.espn_teams). Without them a
+    roster would silently be out of date or unknown."""
     games = games[games["Season"] >= FIRST]
-    share = coverage(players, games).reindex(games["Season"].unique()).fillna(0)
-    low = share[share < MIN_COVERAGE]
-    if len(low):
-        raise ValueError(f"player box scores are missing or out of date (share of team-games covered: "
-                         f"{low.round(2).to_dict()}); run python -m src.ingest.espn_players --refresh")
+    late = games[games["DayNum"] > games.groupby("Season")["DayNum"].transform("max") - LATE_DAYS]
+    by_team = coverage(players, games[games["Season"] >= COMPLETE_FROM], KEYS[:1] + ["TeamID"])
+    for what, share in (("season", coverage(players, games)), (f"last {LATE_DAYS} days of", coverage(players, late)),
+                        ("season, team", by_team)):
+        low = share[share < MIN_COVERAGE]
+        if len(low):
+            raise ValueError(f"player box scores are missing or out of date (share of team-games covered, {what}: "
+                             f"{low.round(2).to_dict()}); run python -m src.ingest.espn_players --refresh, and "
+                             f"check data.espn_teams if single teams are listed")
 
 
 def load_player_games(games: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -132,6 +141,9 @@ def main(argv=None) -> int:
     share = coverage(out, games)
     print(f"{len(out):,} player-games; share of team-games with a box score:")
     print(share.round(3).to_string())
+    team = coverage(out, games, KEYS[:1] + ["TeamID"])
+    print(f"(season, team) below one half: {team[team < 0.5].round(2).to_dict()}")
+    check_coverage(out, games)
     return 0
 
 

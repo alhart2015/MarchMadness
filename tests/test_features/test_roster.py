@@ -29,7 +29,8 @@ def player_games(games, seed=0):
 
 
 def _ratings(rows):
-    return pd.DataFrame(rows, columns=["Season", "DayNum", "TeamID", "off_eff", "def_eff"])
+    """(Season, DayNum, TeamID, off_eff, def_eff, games played before)."""
+    return pd.DataFrame(rows, columns=["Season", "DayNum", "TeamID", "off_eff", "def_eff", "games"])
 
 
 @pytest.fixture(scope="module")
@@ -38,8 +39,8 @@ def small():
     1 (returning), 3 (from B) and 5 (new); 3 misses the second game."""
     p = pd.DataFrame(_rows(2030, 5, 10, {1: 150, 2: 50}) + _rows(2030, 5, 20, {3: 100, 4: 100})
                      + _rows(2031, 5, 10, {1: 100, 3: 60, 5: 40}) + _rows(2031, 9, 10, {1: 100, 5: 100}))
-    r = _ratings([(2030, VIEW, 10, 4.0, -2.0), (2030, VIEW, 20, 8.0, 1.0), (2031, 5, 10, 0, 0),
-                  (2031, 9, 10, 0, 0), (2031, 10, 10, 0, 0), (2031, VIEW, 10, 0, 0)])
+    r = _ratings([(2030, VIEW, 10, 4.0, -2.0, 1), (2030, VIEW, 20, 8.0, 1.0, 1), (2031, 5, 10, 0, 0, 0),
+                  (2031, 9, 10, 0, 0, 1), (2031, 10, 10, 0, 0, 2), (2031, VIEW, 10, 0, 0, 2)])
     return p, r, build(p, r, VIEW)
 
 
@@ -59,12 +60,32 @@ def test_roster_of_returners_transfers_and_newcomers(small):
 
 
 def test_a_player_who_sat_out_a_year_is_still_known():
-    p = pd.DataFrame(_rows(2030, 5, 20, {3: 100, 4: 100}) + _rows(2031, 5, 20, {4: 200})
-                     + _rows(2032, 5, 10, {3: 50, 9: 150}))
-    r = _ratings([(2030, VIEW, 20, 8.0, 0), (2031, VIEW, 20, 1.0, 0), (2032, VIEW, 10, 0, 0)])
-    f = build(p, r, VIEW)
-    assert f.r_transfer.iloc[2] == pytest.approx(0.25)
-    assert f.r_tr_off.iloc[2] == pytest.approx(0.25 * 8)
+    """3 transfers in after a year off; 8 redshirted at 10 and is back, which
+    does not add to the share kept from the season he missed."""
+    p = pd.DataFrame(_rows(2030, 5, 20, {3: 100, 4: 100}) + _rows(2030, 5, 10, {7: 120, 8: 80})
+                     + _rows(2031, 5, 10, {7: 200}) + _rows(2032, 5, 10, {3: 50, 7: 100, 8: 50}))
+    r = _ratings([(2030, VIEW, 20, 8.0, 0, 1), (2030, VIEW, 10, 0, 0, 1), (2031, VIEW, 10, 0, 0, 1),
+                  (2032, VIEW, 10, 0, 0, 1)])
+    f = build(p, r, VIEW).iloc[3]
+    assert f.r_transfer == pytest.approx(0.25) and f.r_return == pytest.approx(0.75)
+    assert f.r_tr_off == pytest.approx(0.25 * 8)
+    assert f.r_kept == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("last_games, games, known", [(1, 1, 1), (3, 1, 0), (1, 3, 0)],
+                         ids=["covered", "last season barely covered", "this season barely covered"])
+def test_a_roster_is_unknown_when_most_boxes_are_missing(last_games, games, known):
+    p = pd.DataFrame(_rows(2030, 5, 10, {1: 200}) + _rows(2031, 5, 10, {1: 200}))
+    r = _ratings([(2030, VIEW, 10, 1.0, 0, last_games), (2031, VIEW, 10, 0, 0, games)])
+    f = build(p, r, VIEW).iloc[1]
+    assert f.r_known == known and f.drop("r_known").isna().all() == (not known)
+
+
+def test_a_team_that_skipped_a_season_is_compared_with_the_one_before():
+    p = pd.DataFrame(_rows(2030, 5, 10, {1: 100, 2: 100}) + _rows(2032, 5, 10, {1: 200}))
+    r = _ratings([(2030, VIEW, 10, 1.0, 0, 1), (2032, VIEW, 10, 0, 0, 1)])
+    f = build(p, r, VIEW).iloc[1]
+    assert f.r_known == 1 and f.r_return == 1 and f.r_kept == pytest.approx(0.5)
 
 
 def test_features_for_a_day_ignore_that_day_and_later(small):
@@ -87,9 +108,13 @@ def test_lineups_compare_past_games_with_the_current_rotation(small):
     assert (x[known == 0] == 0).all()
 
 
-def test_stale_player_data_raises():
-    games = pd.DataFrame({"Season": [2030, 2031], "DayNum": 5, "WTeamID": 10, "LTeamID": 20})
+def test_stale_or_incomplete_player_data_raises():
+    rows = [(s, d, 10 + i, 30 + i) for s in (2030, 2031) for d in range(1, 101) for i in range(20)]
+    games = pd.DataFrame(rows, columns=["Season", "DayNum", "WTeamID", "LTeamID"])
     players = player_games(games)
     check_coverage(players, games)
-    with pytest.raises(ValueError, match="2031.*--refresh"):
-        check_coverage(players[players.Season == 2030], games)
+    for tag, keep in {"season: .*2031": players.Season == 2030,
+                      "last 14 days of: .*2031": (players.Season == 2030) | (players.DayNum < 88),
+                      "season, team: .*2031, 12": (players.Season == 2030) | (players.TeamID != 12)}.items():
+        with pytest.raises(ValueError, match=tag):
+            check_coverage(players[keep], games)
