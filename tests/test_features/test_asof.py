@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from src.experiments import asof
+from src.features import asof
 
 
 def _games(seed=0, n_teams=12, days=range(10, 60, 2), seasons=(2030, 2031)):

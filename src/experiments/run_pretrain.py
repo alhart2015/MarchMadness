@@ -19,17 +19,16 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from src.experiments.asof import build, feature_names, load_games
-from src.experiments.pretrain import ODConfig, fit_od, fit_scaler, game_arrays, tourney_view
+from src.features.asof import feature_names
 from src.features.stage1 import build_stage1_features
 from src.ingest.raw import load_tourney_results
-from src.models.loso import LAST_REGULAR_DAY, default_n_jobs, run_loso
-from src.models.stage1 import load_params_by_season, production_model
+from src.models.loso import default_n_jobs, run_loso
+from src.models.pretrain import CONFIG, ODConfig, fit_od, fit_scaler, load_training_data, od_pairs
+from src.models.stage1 import load_params_by_season, v5_model
 from src.score_chalk_brackets import score_pairwise_path
 
-CONFIG = ODConfig(hidden=512, epochs=30)
 SEED_SETS = {"A": [42, 43, 44, 45, 46], "B": [47, 48, 49, 50, 51]}
-WEIGHTS = (1 / 3, 1 / 2)
+WEIGHTS = (1 / 3, 1 / 2)  # 1/3 is v6
 # The setups compared before CONFIG was fixed.
 _MEDIUM = ODConfig(hidden=256, epochs=30)
 _LONG = ODConfig(hidden=512, epochs=60, dropout=0.3)
@@ -60,13 +59,6 @@ def blend(a: pd.DataFrame, b: pd.DataFrame, w: float) -> pd.DataFrame:
         raise ValueError("frames cover different pairs")
     z = (1 - w) * _logit(m["p_a_wins"]) + w * _logit(m["p_a_wins_b"])
     return m[PAIR].assign(p_a_wins=1 / (1 + np.exp(-z)))
-
-
-def od_pairs(fitted, view: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
-    """The network's neutral-site probabilities for `pairs`."""
-    side = lambda c: view.loc[list(zip(pairs["season"], pairs[c]))].to_numpy(float)
-    _, p = fitted.margin(side("team_a"), side("team_b"))
-    return pairs[PAIR].assign(p_a_wins=p)
 
 
 def game_losses(pw: pd.DataFrame, results: pd.DataFrame):
@@ -134,12 +126,12 @@ def gate(arr, seeds=(42, 43), n_folds=6):
 
 
 def loso(arr, view, fs, results, inputs: bool):
-    params = load_params_by_season(Path("output/v5_loso_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v6_loso_params_by_season.json").read_text())
     every = np.ones(len(arr["season"]), bool)
     fm = fs.feature_matrix
     for name, seeds in SEED_SETS.items():
         print(f"== LOSO, seed set {name}", flush=True)
-        run = lambda f: run_loso(f, production_model(seeds=seeds, params_by_season=params),
+        run = lambda f: run_loso(f, v5_model(seeds=seeds, params_by_season=params),
                                  verbose=False, n_jobs=default_n_jobs(len(params))).pairwise
         v5 = run(fs)
         # One network serves every holdout: it sees no tournament game at all.
@@ -158,7 +150,7 @@ def _v5_forward(args):
     upto = lambda d: d[d["Season"] <= target]
     past = replace(fs, feature_matrix=upto(fs.feature_matrix), tourney=upto(fs.tourney),
                    regular_results=upto(fs.regular_results))
-    return run_loso(past, production_model(seeds=seeds), holdouts=[target], verbose=False).pairwise
+    return run_loso(past, v5_model(seeds=seeds), holdouts=[target], verbose=False).pairwise
 
 
 def forward(arr, view, fs, results):
@@ -177,11 +169,7 @@ def main(argv=None) -> int:
     p.add_argument("what", choices=["gate", "loso", "forward"])
     p.add_argument("--no-inputs", action="store_true", help="loso: skip the v5-input ablation")
     args = p.parse_args(argv)
-    games = load_games()
-    if games["DayNum"].max() > LAST_REGULAR_DAY:
-        raise ValueError("games after Selection Sunday in the regular-season table")
-    ratings = build(games)
-    arr, view = game_arrays(games, ratings), tourney_view(ratings)
+    arr, view = load_training_data()
     if args.what == "gate":
         gate(arr)
         return 0

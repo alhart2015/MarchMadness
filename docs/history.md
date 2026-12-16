@@ -10,6 +10,14 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-15 -- v6: the pretrained network joins the blend (#69)
+
+Equal thirds of XGB, the margin MLP and the offense/defense network. LOSO
+LL 0.5432 -> 0.5412 (seeds 47-51: 0.5438 -> 0.5416), brkt 2091 -> 2156
+(2089 -> 2169). Forward only, 2013-2026: 0.5513 -> 0.5472, brkt 1142 ->
+1142. 2003-2025 alone: 0.5445, 2053 brkt. The 2026 forecast: 0.4688, 103.
+Spec: `docs/superpowers/specs/2026-12-15-v6-blend.md`.
+
 ## Done 2026-12-15 -- Vegas features read corrupt lines, scores and order (#71)
 
 Before: 133 corrupt pre-tournament lines (2022 Purdue-Iowa at -489), about
