@@ -10,6 +10,16 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-16 -- v7: a game-sequence network joins the blend (#69 idea 4)
+
+A transformer over each team's earlier games that season shares the
+pretrained third with v6's network (1/6 each). Their average passed the
+regular-season gate (-0.0010 log loss, se 0.0002-0.0003). Tournament LOSO LL
+0.5412 -> 0.5409 (seeds 47-51: 0.5416 -> 0.5414), brkt 2156 -> 2170 (2169 ->
+2163); forward only -0.0001 / -0.0000. 2003-2025 alone: 0.5443, 2067 brkt.
+Adopted on the gate: a real gain this small cannot show on 1,516 games.
+`docs/notes/2026-12-16-sequence-model.md`.
+
 ## Done 2026-12-15 -- Box-score targets for the pretrained network (#69): FAIL
 
 Heads predicting both teams' shooting, turnovers, rebounds, free throws,

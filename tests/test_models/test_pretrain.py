@@ -9,8 +9,9 @@ import torch
 from src.experiments.run_pretrain import blend
 from src.features.asof import SYSTEMS, feature_names
 from src.models.loso import run_loso
-from src.models.pretrain import ODConfig, PretrainedMember, fit_od, game_arrays, pretrained_member
-from src.models.stage1 import Stage1Blend
+from src.models.pretrain import ODConfig, PretrainedMember, fit_od, game_arrays
+from src.models.sequence import SeqConfig, pretrained_members
+from src.models.stage1 import Stage1Blend, production_model
 from src.predict_season import forecast_pairwise
 from tests.test_features.test_asof import RANKS, _games
 from tests.test_models.test_loso import SEASONS, TEAMS, SpyModel, _feature_set
@@ -106,22 +107,35 @@ def test_forecast_rejects_a_network_that_saw_later_seasons():
 
 @pytest.mark.parametrize("seeded, through", [((2030, 2031, 2032), 2031), ((2030, 2031), None)],
                          ids=["forecast", "season without seeds yet"])
-def test_pretrained_member_stops_at_its_last_season(monkeypatch, seeded, through):
+def test_pretrained_members_stop_at_their_last_season(monkeypatch, seeded, through):
     """Later games change nothing: those after a forecast's target, or, for
     LOSO, those of a season whose field is not set (no feature rows)."""
     import src.models.pretrain as pretrain
+    import src.models.sequence as sequence
     games = _games(seasons=(2030, 2031, 2032))
     fm = pd.DataFrame([(s, 1000 + t) for s in seeded for t in range(12)],
                       columns=["Season", "TeamID"])
     ranks = pd.concat([RANKS.assign(Season=2030, SystemName=s) for s in SYSTEMS])
     build = pretrain.build
     monkeypatch.setattr(pretrain, "build", lambda g: build(g, ranks))
-    monkeypatch.setattr(pretrain, "default_device", lambda: CPU)
+    for module in (pretrain, sequence):
+        monkeypatch.setattr(module, "default_device", lambda: CPU)
 
-    def member(g):
+    def members(g):
         monkeypatch.setattr(pretrain, "load_games", lambda: g)
-        return pretrained_member(fm, [0], through=through, cfg=ODConfig(hidden=8, epochs=1, batch=64))
-    a = member(games)
-    b = member(games.assign(WScore=games.WScore.where(games.Season < 2032, 150)))
-    assert a.last_season == 2031 and set(a.p.index.get_level_values("season")) == {2030, 2031}
-    pd.testing.assert_series_equal(a.p, b.p)
+        small = dict(hidden=8, epochs=1, batch=64)
+        return pretrained_members(fm, [0], through=through, cfg=ODConfig(**small),
+                                  seq_cfg=SeqConfig(ratings=False, width=8, heads=2, layers=1, **small))
+    before = members(games)
+    after = members(games.assign(WScore=games.WScore.where(games.Season < 2032, 150)))
+    for a, b in zip(before, after, strict=True):
+        assert a.last_season == 2031 and set(a.p.index.get_level_values("season")) == {2030, 2031}
+        pd.testing.assert_series_equal(a.p, b.p)
+    assert not np.allclose(before[0].p, before[1].p)  # two different networks
+
+
+def test_production_blend_holds_both_networks():
+    od, seq = _member(seed=0)[0], _member(seed=1)[0]
+    blend4 = production_model((od, seq), seeds=[0])
+    assert blend4.members[2:] == [od, seq]
+    np.testing.assert_allclose(blend4.weights, [1 / 3, 1 / 3, 1 / 6, 1 / 6])

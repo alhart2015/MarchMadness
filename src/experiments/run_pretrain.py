@@ -84,7 +84,7 @@ def report(tag, pw, results, base=None):
     if base is not None:
         d = loss - base
         by = pd.Series(d).groupby(season).mean()
-        line += (f" | vs v5 {d.mean():+.4f} (se {d.std() / len(d) ** .5:.4f}), "
+        line += (f" | vs base {d.mean():+.4f} (se {d.std() / len(d) ** .5:.4f}), "
                  f"better in {(by < 0).sum()}/{len(by)} seasons")
     print(line, flush=True)
     return loss
@@ -126,7 +126,7 @@ def gate(arr, seeds=(42, 43), n_folds=6):
 
 
 def loso(arr, view, fs, results, inputs: bool):
-    params = load_params_by_season(Path("output/v6_loso_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v7_loso_params_by_season.json").read_text())
     every = np.ones(len(arr["season"]), bool)
     fm = fs.feature_matrix
     for name, seeds in SEED_SETS.items():

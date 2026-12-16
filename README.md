@@ -6,16 +6,17 @@ secondarily, Kaggle March Machine Learning Mania submissions.
 
 ## Model
 
-An equal blend of three models. Two, XGBoost and an antisymmetric neural
+A fixed blend of four models. Two, a third each, XGBoost and an antisymmetric neural
 net trained on point margin, work over symmetric matchup pairs of 67 team-season features: custom
 opponent-adjusted efficiency, four factors, rolling and late-season form,
 Massey ordinals, KenPom/Barttorvik aggregates, coach history, and
 pre-tournament Vegas aggregates. They train on tournament games plus
 down-weighted regular-season games between tournament teams (the
 predicted season's own included), recent seasons weighted more; five
-seeds per model. The third is an offense/defense network pretrained on every
+seeds per model. The other two, a sixth each, are networks trained on every
 regular-season game since 2003 to predict both teams' scores and the
-closing line.
+closing line: one from each team's offense and defense ratings that day, one
+by reading its earlier games that season in order.
 
 Evaluated with leave-one-season-out (LOSO) cross validation over 23
 tournaments (2003-2026, no 2020; the table's first rows use 2003-2025 to
@@ -29,8 +30,9 @@ inside each holdout, so no season is scored by a model tuned on it.
 | Vegas closing lines | -- | 0.545 |
 | XGBoost alone ("v4", until Dec 2026) | 1931 | 0.5545 (acc 70.8%) |
 | Without the pretrained network ("v5") | 1988 | 0.5463 (acc 70.9%) |
-| **Model (production, "v6")** | **2053** | **0.5445** (acc 71.1%) |
-| Model, with 2026 (23 seasons) | 2156 | 0.5412 (acc 71.3%) |
+| Without the game-sequence network ("v6") | 2053 | 0.5445 (acc 71.1%) |
+| **Model (production, "v7")** | **2067** | **0.5443** (acc 71.2%) |
+| Model, with 2026 (23 seasons) | 2170 | 0.5409 (acc 71.4%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.
@@ -54,7 +56,7 @@ tar -xzf data/training_data.tar.gz -C data/raw/
 ## Pipeline
 
 ```bash
-python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v6.csv (~10 min, CUDA GPU)
+python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v7.csv (~10 min, CUDA GPU)
 python -m src.predict_season          # forecast config's predict_season -> output/forecast_<S>/
 ```
 
@@ -68,7 +70,7 @@ Carlo), `params.json`. Run it for a past season to backtest.
 
 - `src/ingest/` -- raw data loading, team-name resolution
 - `src/features/` -- feature computation; `stage1.py` assembles the model's feature set
-- `src/models/` -- `loso.py` (model-agnostic LOSO harness), `stage1.py` (production blend, XGB), `mlp.py` (neural net), `pretrain.py` (pretrained offense/defense network), training/tuning
+- `src/models/` -- `loso.py` (model-agnostic LOSO harness), `stage1.py` (production blend, XGB), `mlp.py` (neural net), `pretrain.py` and `sequence.py` (networks pretrained on regular seasons), training/tuning
 - `src/bracket/` -- tournament simulation and bracket strategies
 - `src/build_stage1_pairwise.py` -- builds the canonical LOSO frame; `src/score_chalk_brackets.py` -- bracket-points metric
 - `src/ablate_stage1.py` -- feature ablations
