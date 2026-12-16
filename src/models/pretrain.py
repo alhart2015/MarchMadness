@@ -1,4 +1,4 @@
-"""The pretrained offense/defense network, the third member of v6 (#69).
+"""The pretrained offense/defense network, a member of v6 and v7 (#69).
 
 Each team's as-of-date ratings (src.features.asof) go through an
 offense tower and a defense tower. A's points are
@@ -10,7 +10,7 @@ expected margin.
 
 Training games are regular-season only, so one network serves every LOSO
 holdout; a forecast of season S trains on seasons through S
-(pretrained_member).
+(src.models.sequence.pretrained_members).
 """
 from __future__ import annotations
 
@@ -192,14 +192,19 @@ def tourney_view(ratings: pd.DataFrame) -> pd.DataFrame:
     return ratings[ratings.DayNum == TOURNEY_VIEW_DAY].set_index(["Season", "TeamID"])[feature_names()]
 
 
-def load_training_data(through: int | None = None) -> tuple[dict, pd.DataFrame]:
-    """(game_arrays, tourney_view) over regular seasons, up to `through`."""
+def load_training_games(through: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(games, as-of ratings) over regular seasons, up to `through`."""
     games = load_games()
     if games["DayNum"].max() > LAST_REGULAR_DAY:
         raise ValueError("games after Selection Sunday in the regular-season table")
     if through is not None:
         games = games[games["Season"] <= through].reset_index(drop=True)
-    ratings = build(games)
+    return games, build(games)
+
+
+def load_training_data(through: int | None = None) -> tuple[dict, pd.DataFrame]:
+    """(game_arrays, tourney_view) over regular seasons, up to `through`."""
+    games, ratings = load_training_games(through)
     return game_arrays(games, ratings), tourney_view(ratings)
 
 
@@ -244,18 +249,9 @@ class PretrainedMember:
         return np.column_stack([1 - p, p])
 
 
-def pretrained_member(feature_matrix: pd.DataFrame, seeds, through: int | None = None,
-                      cfg: ODConfig = CONFIG) -> PretrainedMember:
-    """Train the network and predict every pair of teams in each season of
-    feature_matrix. through: the last season it may see (a forecast's
-    target); None, for LOSO, is the last one in feature_matrix, so a season
-    whose field is not set yet stays out, as it does for the other members."""
-    if through is None:
-        through = int(feature_matrix["Season"].max())
-    arr, view = load_training_data(through)
-    fitted = fit_od(arr, np.ones(len(arr["season"]), bool), seeds, cfg)
-    last = int(arr["season"].max())
+def field_pairs(feature_matrix: pd.DataFrame, last: int) -> pd.DataFrame:
+    """Every pair (team_a < team_b) of feature_matrix's teams in each season
+    up to `last`."""
     pairs = [(int(s), a, b) for s, g in feature_matrix.groupby("Season") if s <= last
              for a, b in combinations(sorted(g["TeamID"].astype(int).unique()), 2)]
-    return PretrainedMember(od_pairs(fitted, view, pd.DataFrame(
-        pairs, columns=["season", "team_a", "team_b"])), last)
+    return pd.DataFrame(pairs, columns=["season", "team_a", "team_b"])

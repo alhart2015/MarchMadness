@@ -1,8 +1,10 @@
-"""The production stage-1 model ("v6"): an equal logit blend of
+"""The production stage-1 model ("v7"): a fixed logit blend (WEIGHTS) of
   - Stage1XGB: XGBoost, tuned per holdout, Platt-calibrated, seed-averaged;
   - MarginMLP (src/models/mlp.py): an antisymmetric MLP on point margin;
   - PretrainedMember (src/models/pretrain.py): an offense/defense network
-    trained on every regular-season game.
+    trained on every regular-season game;
+  - another PretrainedMember (src/models/sequence.py): a network that reads
+    each team's earlier games in order, trained on the same games.
 
 Any model run through src.models.loso.run_loso implements one method:
 
@@ -29,6 +31,9 @@ from src.models.tuning import tune_hyperparameters
 STAGE1_SEEDS = [42, 43, 44, 45, 46]
 TUNE_TRIALS = 30
 TUNE_SEED = 42
+# Stage1XGB, MarginMLP, offense/defense network, game-sequence network. The
+# last two share the third that the first of them had in v6.
+WEIGHTS = (1 / 3, 1 / 3, 1 / 6, 1 / 6)
 # XGBoost threads per fit. Its results depend on thread count, and Optuna
 # amplifies that into different hyperparameters, so this is fixed rather
 # than left to the machine (it is what makes the build reproducible across
@@ -142,6 +147,7 @@ def v5_model(seeds=STAGE1_SEEDS, tune_trials: int | None = TUNE_TRIALS,
 
 def production_model(pretrained, seeds=STAGE1_SEEDS, tune_trials: int | None = TUNE_TRIALS,
                      params_by_season: dict[int, dict] | None = None) -> Stage1Blend:
-    """The production stage-1 model: equal parts Stage1XGB, MarginMLP and
-    `pretrained` (src.models.pretrain.pretrained_member, same seeds)."""
-    return Stage1Blend([*v5_model(seeds, tune_trials, params_by_season).members, pretrained])
+    """The production stage-1 model: Stage1XGB, MarginMLP and the two
+    networks of `pretrained` (src.models.sequence.pretrained_members, same
+    seeds), at WEIGHTS."""
+    return Stage1Blend([*v5_model(seeds, tune_trials, params_by_season).members, *pretrained], WEIGHTS)
