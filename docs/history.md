@@ -10,6 +10,13 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-15 -- Box-score targets for the pretrained network (#69): FAIL
+
+Heads predicting both teams' shooting, turnovers, rebounds, free throws,
+threes, efficiency and pace. Best of five setups: -0.00005 log loss on
+held-out regular seasons, against a 0.0003 bar set in advance. Stopped
+before the tournament. `docs/notes/2026-12-15-box-score-targets.md`.
+
 ## Done 2026-12-15 -- v6: the pretrained network joins the blend (#69)
 
 Equal thirds of XGB, the margin MLP and the offense/defense network. LOSO
