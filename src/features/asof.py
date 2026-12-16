@@ -44,17 +44,6 @@ def load_games() -> pd.DataFrame:
     return g.sort_values(["Season", "DayNum", "WTeamID"]).reset_index(drop=True)
 
 
-BOX = [*STATS, "pace"]
-
-
-def box_scores(g: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """(winner's, loser's) box-score stats, each (games, len(BOX)): STATS,
-    then possessions per 40 minutes (the same for both)."""
-    s = _sides(g)
-    side = lambda c: np.column_stack([*(s[k][:, c] for k in STATS), s["_poss"]])
-    return side(0), side(1)
-
-
 def _sides(g: pd.DataFrame) -> dict[str, np.ndarray]:
     """Per-game arrays of shape (n, 2): column 0 the winner's side."""
     col = lambda c: np.column_stack([g["W" + c], g["L" + c]]).astype(float)

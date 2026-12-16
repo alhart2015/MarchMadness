@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from src.experiments.run_pretrain import blend
-from src.features.asof import BOX, SYSTEMS, feature_names
+from src.features.asof import SYSTEMS, feature_names
 from src.models.loso import run_loso
 from src.models.pretrain import ODConfig, PretrainedMember, fit_od, game_arrays, pretrained_member
 from src.models.stage1 import Stage1Blend
@@ -125,37 +125,3 @@ def test_pretrained_member_stops_at_its_last_season(monkeypatch, seeded, through
     b = member(games.assign(WScore=games.WScore.where(games.Season < 2032, 150)))
     assert a.last_season == 2031 and set(a.p.index.get_level_values("season")) == {2030, 2031}
     pd.testing.assert_series_equal(a.p, b.p)
-
-
-def _box_net(box_weight, arr, **kw):
-    return fit_od(arr, np.ones(len(arr["ws"]), bool), [0],
-                  ODConfig(hidden=32, epochs=15, batch=256, box_weight=box_weight, **kw), device=CPU)
-
-
-def test_box_heads_learn_each_teams_own_stats():
-    """Planted: a team's turnovers come from its offense and the opposing
-    defense. The head recovers them for both teams, and swapping the teams
-    swaps the predictions."""
-    arr, rng = _arr(), np.random.default_rng(3)
-    o, d = feature_names().index("off_tov"), feature_names().index("def_tov")
-    t = BOX.index("tov")
-    for me, opp, key in (("w", "l", "wbox"), ("l", "w", "lbox")):
-        arr[key] = rng.normal(size=(3000, len(BOX)))
-        arr[key][:, t] = 18 + 2 * arr[me][:, o] + arr[opp][:, d] + rng.normal(0, 1, 3000)
-    fitted = _box_net(1.0, arr)
-    a, b = (torch.tensor(fitted.scaler(arr[k])) for k in ("w", "l"))
-    site = torch.zeros(3000)
-    with torch.no_grad():
-        _, _, wb, lb = fitted.nets[0](a, b, site, with_box=True)
-        _, _, lb2, wb2 = fitted.nets[0](b, a, site, with_box=True)
-    assert np.corrcoef(wb[:, t], arr["wbox"][:, t])[0, 1] > 0.8
-    assert np.corrcoef(lb[:, t], arr["lbox"][:, t])[0, 1] > 0.8
-    np.testing.assert_allclose(wb, wb2, atol=1e-5)
-    np.testing.assert_allclose(lb, lb2, atol=1e-5)
-
-
-def test_without_box_heads_the_network_is_unchanged_by_box_scores():
-    arr = _arr(600)
-    plain = _box_net(0.0, arr).margin(arr["w"], arr["l"])[0]
-    arr["wbox"] = arr["lbox"] = np.full((600, len(BOX)), np.nan)
-    np.testing.assert_array_equal(plain, _box_net(0.0, arr).margin(arr["w"], arr["l"])[0])
