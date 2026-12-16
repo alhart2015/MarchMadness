@@ -10,6 +10,14 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Not adopted 2026-12-16 -- game-sequence network (#69 idea 4)
+
+A transformer over each team's earlier games that season. Blended half and
+half with v6's network it passed the regular-season gate (-0.0010 log loss,
+se 0.0002-0.0003), but inside v6 it moved tournament log loss only -0.0003 /
+-0.0001 (LOSO) and -0.0001 / -0.0000 (forward). Too small for a second
+network; v6 unchanged. `docs/notes/2026-12-16-sequence-model.md`.
+
 ## Done 2026-12-15 -- Box-score targets for the pretrained network (#69): FAIL
 
 Heads predicting both teams' shooting, turnovers, rebounds, free throws,
