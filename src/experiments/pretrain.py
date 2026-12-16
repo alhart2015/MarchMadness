@@ -1,0 +1,186 @@
+"""Offense/defense network pretrained on every regular-season game (#69).
+
+Each team's as-of-date ratings (src.experiments.asof) go through an
+offense tower and a defense tower. A's points are
+    mu + O(A) + D(B) + home x site + mix(o-embedding A, d-embedding B),
+and B's by swapping roles, so the expected margin is exactly antisymmetric.
+Trained on both scores (as margin and total, each Gaussian with a learned
+spread) and, optionally, on the closing line as a second look at the
+expected margin.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+import pandas as pd
+import torch
+from torch import nn
+
+from src.experiments.asof import TOURNEY_VIEW_DAY, feature_names
+from src.models.mlp import default_device
+
+
+@dataclass(frozen=True)
+class ODConfig:
+    hidden: int = 128
+    emb: int = 16
+    dropout: float = 0.1
+    mix: bool = True          # False: purely additive offense + defense
+    line_weight: float = 1.0  # 0: train on scores only
+    score_weight: float = 1.0
+    lr: float = 1e-3
+    weight_decay: float = 1e-2
+    batch: int = 2048
+    epochs: int = 12
+
+
+class ODNet(nn.Module):
+    def __init__(self, d: int, cfg: ODConfig):
+        super().__init__()
+        def tower():
+            return nn.Sequential(nn.Linear(d, cfg.hidden), nn.GELU(), nn.Dropout(cfg.dropout),
+                                 nn.Linear(cfg.hidden, cfg.hidden), nn.GELU(), nn.Dropout(cfg.dropout),
+                                 nn.Linear(cfg.hidden, 1 + cfg.emb))
+        self.off, self.dfn = tower(), tower()
+        self.mixer = nn.Sequential(nn.Linear(2 * cfg.emb, 32), nn.GELU(), nn.Linear(32, 1)) if cfg.mix else None
+        self.mu = nn.Parameter(torch.tensor(70.0))
+        self.home = nn.Parameter(torch.tensor(1.5))
+        self.log_s_margin = nn.Parameter(torch.tensor(np.log(11.0), dtype=torch.float32))
+        self.log_s_total = nn.Parameter(torch.tensor(np.log(17.0), dtype=torch.float32))
+        self.log_s_line = nn.Parameter(torch.tensor(np.log(3.0), dtype=torch.float32))
+
+    def team(self, x):
+        """(offense, defense) outputs; column 0 of each is the team's scalar
+        points added to its own / its opponent's score."""
+        return self.off(x), self.dfn(x)
+
+    def forward(self, xa, xb, site):
+        (oa, da), (ob, db) = self.team(xa), self.team(xb)
+        pa = self.mu + oa[:, 0] + db[:, 0] + self.home * site
+        pb = self.mu + ob[:, 0] + da[:, 0] - self.home * site
+        if self.mixer is not None:
+            pa = pa + self.mixer(torch.cat([oa[:, 1:], db[:, 1:]], 1)).squeeze(1)
+            pb = pb + self.mixer(torch.cat([ob[:, 1:], da[:, 1:]], 1)).squeeze(1)
+        return pa, pb
+
+
+def _nll(err, log_s):
+    return 0.5 * (err / log_s.exp()) ** 2 + log_s
+
+
+@dataclass
+class Scaler:
+    mean: np.ndarray
+    sd: np.ndarray
+
+    def __call__(self, x):
+        """Standardized, missing -> 0, plus a missing flag per rank column."""
+        z = (x - self.mean) / self.sd
+        nan = np.isnan(x)
+        return np.concatenate([np.where(nan, 0.0, z), nan[:, self.flag]], 1).astype(np.float32)
+
+    @property
+    def flag(self):
+        return [i for i, c in enumerate(feature_names()) if c.startswith("rank_")]
+
+
+def fit_scaler(x) -> Scaler:
+    return Scaler(np.nanmean(x, 0), np.nanstd(x, 0) + 1e-6)
+
+
+def game_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
+    """Both teams' ratings going into each game, row-aligned with games."""
+    cols = feature_names()
+    key = pd.MultiIndex.from_frame(ratings[["Season", "DayNum", "TeamID"]])
+    vals = ratings[cols].to_numpy(float)
+
+    def take(team_col):
+        at = key.get_indexer(pd.MultiIndex.from_arrays([games.Season, games.DayNum, games[team_col]]))
+        if (at < 0).any():
+            raise ValueError(f"{(at < 0).sum()} games have no ratings for {team_col}")
+        return vals[at]
+
+    return {"w": take("WTeamID"), "l": take("LTeamID"), "site": games.site.to_numpy(float),
+            "ws": games.WScore.to_numpy(float), "ls": games.LScore.to_numpy(float),
+            "line": games.line.to_numpy(float), "season": games.Season.to_numpy(),
+            "day": games.DayNum.to_numpy()}
+
+
+class FittedOD:
+    def __init__(self, nets, scaler, device):
+        self.nets, self.scaler, self.device = nets, scaler, device
+
+    def _t(self, x):
+        return torch.tensor(x, dtype=torch.float32, device=self.device)
+
+    @torch.no_grad()
+    def margin(self, xa, xb, site=None):
+        """(expected margin, P(a wins)), averaged over seeds."""
+        a, b = self._t(self.scaler(xa)), self._t(self.scaler(xb))
+        s = self._t(np.zeros(len(xa)) if site is None else site)
+        ms, ps = [], []
+        for net in self.nets:
+            pa, pb = net(a, b, s)
+            ms.append((pa - pb).cpu().numpy())
+            ps.append(torch.special.ndtr((pa - pb) / net.log_s_margin.exp()).cpu().numpy())
+        return np.mean(ms, 0).astype(float), np.mean(ps, 0).astype(float)
+
+    @torch.no_grad()
+    def strengths(self, x):
+        """Per-team (offense, defense) scalars, averaged over seeds. Defense is
+        points added to the opponent: lower is better."""
+        t = self._t(self.scaler(x))
+        outs = [net.team(t) for net in self.nets]
+        return (np.mean([o[:, 0].cpu().numpy() for o, _ in outs], 0),
+                np.mean([d[:, 0].cpu().numpy() for _, d in outs], 0))
+
+
+def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weight=None,
+           on_epoch=None) -> FittedOD:
+    """Train one net per seed on arr's games where mask. on_epoch(epoch,
+    FittedOD of the single net) is called each epoch (diagnostics only)."""
+    dev = device or default_device()
+    idx = np.flatnonzero(mask)
+    scaler = fit_scaler(np.concatenate([arr["w"][idx], arr["l"][idx]]))
+    t = lambda a: torch.tensor(np.asarray(a), dtype=torch.float32, device=dev)
+    w, l = t(scaler(arr["w"][idx])), t(scaler(arr["l"][idx]))
+    site, ws, ls = t(arr["site"][idx]), t(arr["ws"][idx]), t(arr["ls"][idx])
+    line = t(np.nan_to_num(arr["line"][idx]))
+    has = t(~np.isnan(arr["line"][idx]))
+    gw = t(np.ones(len(idx)) if weight is None else weight[idx])
+    nets = []
+    for seed in seeds:
+        torch.manual_seed(seed)
+        net = ODNet(w.shape[1], cfg).to(dev)
+        opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+        steps = cfg.epochs * -(-len(idx) // cfg.batch)
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, cfg.lr * 2, total_steps=steps)
+        for ep in range(1, cfg.epochs + 1):
+            net.train()
+            for b in torch.randperm(len(idx), device=dev).split(cfg.batch):
+                pa, pb = net(w[b], l[b], site[b])
+                m = pa - pb
+                loss = cfg.score_weight * (_nll(ws[b] - ls[b] - m, net.log_s_margin)
+                                           + _nll(ws[b] + ls[b] - pa - pb, net.log_s_total))
+                loss = loss + cfg.line_weight * has[b] * _nll(line[b] - m, net.log_s_line)
+                loss = (gw[b] * loss).sum() / gw[b].sum()
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                sched.step()
+            if on_epoch is not None:
+                net.eval()
+                on_epoch(ep, FittedOD([net], scaler, dev))
+        net.eval()
+        nets.append(net)
+    return FittedOD(nets, scaler, dev)
+
+
+def tourney_view(ratings: pd.DataFrame) -> pd.DataFrame:
+    """Ratings through Selection Sunday, indexed by (Season, TeamID)."""
+    return ratings[ratings.DayNum == TOURNEY_VIEW_DAY].set_index(["Season", "TeamID"])[feature_names()]
+
+
+def variant(cfg: ODConfig = ODConfig(), **kw) -> ODConfig:
+    return replace(cfg, **kw)
