@@ -22,7 +22,7 @@ import pandas as pd
 import torch
 from torch import nn
 
-from src.features.asof import TOURNEY_VIEW_DAY, build, feature_names, load_games
+from src.features.asof import BOX, TOURNEY_VIEW_DAY, box_scores, build, feature_names, load_games
 from src.models.loso import LAST_REGULAR_DAY
 from src.models.mlp import default_device
 
@@ -35,6 +35,7 @@ class ODConfig:
     mix: bool = True          # False: purely additive offense + defense
     line_weight: float = 1.0  # 0: train on scores only
     score_weight: float = 1.0
+    box_weight: float = 0.0   # > 0: also predict both teams' box-score stats (BOX)
     lr: float = 1e-3
     weight_decay: float = 1e-2
     batch: int = 2048
@@ -59,20 +60,36 @@ class ODNet(nn.Module):
         self.log_s_margin = nn.Parameter(torch.tensor(np.log(11.0), dtype=torch.float32))
         self.log_s_total = nn.Parameter(torch.tensor(np.log(17.0), dtype=torch.float32))
         self.log_s_line = nn.Parameter(torch.tensor(np.log(3.0), dtype=torch.float32))
+        # Last, so that a net without box heads draws the same random weights.
+        if cfg.box_weight:
+            self.box_head = nn.Linear(2 * cfg.emb, len(BOX))
+            self.box_home = nn.Parameter(torch.zeros(len(BOX)))
+            self.log_s_box = nn.Parameter(torch.zeros(len(BOX)))
+
+    def _box(self, a, b, site):
+        """Both teams' standardized box-score stats: each team's offense
+        embedding with the other's defense embedding."""
+        (oa, da), (ob, db) = a, b
+        home = self.box_home * site[:, None]
+        return (self.box_head(torch.cat([oa[:, 1:], db[:, 1:]], 1)) + home,
+                self.box_head(torch.cat([ob[:, 1:], da[:, 1:]], 1)) - home)
 
     def team(self, x):
         """(offense, defense) outputs; column 0 of each is the team's scalar
         points added to its own / its opponent's score."""
         return self.off(x), self.dfn(x)
 
-    def forward(self, xa, xb, site):
+    def forward(self, xa, xb, site, with_box=False):
+        """(a's points, b's points), plus box()'s two outputs if with_box."""
         (oa, da), (ob, db) = self.team(xa), self.team(xb)
         pa = self.mu + oa[:, 0] + db[:, 0] + self.home * site
         pb = self.mu + ob[:, 0] + da[:, 0] - self.home * site
         if self.mixer is not None:
             pa = pa + self.mixer(torch.cat([oa[:, 1:], db[:, 1:]], 1)).squeeze(1)
             pb = pb + self.mixer(torch.cat([ob[:, 1:], da[:, 1:]], 1)).squeeze(1)
-        return pa, pb
+        if not with_box:
+            return pa, pb
+        return pa, pb, *self._box((oa, da), (ob, db), site)
 
 
 def _nll(err, log_s):
@@ -111,7 +128,9 @@ def game_arrays(games: pd.DataFrame, ratings: pd.DataFrame) -> dict:
             raise ValueError(f"{(at < 0).sum()} games have no ratings for {team_col}")
         return vals[at]
 
-    return {"w": take("WTeamID"), "l": take("LTeamID"), "site": games.site.to_numpy(float),
+    w, l = take("WTeamID"), take("LTeamID")
+    wbox, lbox = box_scores(games)
+    return {"w": w, "l": l, "wbox": wbox, "lbox": lbox, "site": games.site.to_numpy(float),
             "ws": games.WScore.to_numpy(float), "ls": games.LScore.to_numpy(float),
             "line": games.line.to_numpy(float), "season": games.Season.to_numpy(),
             "day": games.DayNum.to_numpy()}
@@ -158,6 +177,10 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weig
     site, ws, ls = t(arr["site"][idx]), t(arr["ws"][idx]), t(arr["ls"][idx])
     line = t(np.nan_to_num(arr["line"][idx]))
     has = t(~np.isnan(arr["line"][idx]))
+    if cfg.box_weight:
+        both = np.concatenate([arr["wbox"][idx], arr["lbox"][idx]])
+        box_mean, box_sd = both.mean(0), both.std(0)
+        wbox, lbox = (t((arr[k][idx] - box_mean) / box_sd) for k in ("wbox", "lbox"))
     gw = t(np.ones(len(idx)) if weight is None else weight[idx])
     nets = []
     for seed in seeds:
@@ -169,11 +192,14 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weig
         for ep in range(1, cfg.epochs + 1):
             net.train()
             for b in torch.randperm(len(idx), device=dev).split(cfg.batch):
-                pa, pb = net(w[b], l[b], site[b])
+                pa, pb, *box = net(w[b], l[b], site[b], with_box=bool(cfg.box_weight))
                 m = pa - pb
                 loss = cfg.score_weight * (_nll(ws[b] - ls[b] - m, net.log_s_margin)
                                            + _nll(ws[b] + ls[b] - pa - pb, net.log_s_total))
                 loss = loss + cfg.line_weight * has[b] * _nll(line[b] - m, net.log_s_line)
+                if box:
+                    loss = loss + cfg.box_weight * (_nll(wbox[b] - box[0], net.log_s_box)
+                                                    + _nll(lbox[b] - box[1], net.log_s_box)).mean(1)
                 loss = (gw[b] * loss).sum() / gw[b].sum()
                 opt.zero_grad()
                 loss.backward()

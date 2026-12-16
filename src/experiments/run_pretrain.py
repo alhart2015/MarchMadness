@@ -1,6 +1,7 @@
 """Evaluate the pretrained offense/defense network (#69) against v5.
 
     python -m src.experiments.run_pretrain gate      # held-out regular seasons, every setup in SWEEP
+    python -m src.experiments.run_pretrain box       # box-score targets on the same games
     python -m src.experiments.run_pretrain loso      # tournament LOSO, blends, v5 inputs
     python -m src.experiments.run_pretrain forward   # train on seasons <= target only
 
@@ -42,6 +43,16 @@ SWEEP = {
     "512 e30 scores+line (CONFIG)": CONFIG,
     "512 e60 d.3 scores": replace(_LONG, line_weight=0),
     "512 e60 d.3 scores+line": _LONG,
+}
+# Box-score targets (#69 idea 3) against CONFIG.
+BOX_SWEEP = {
+    "box 0.1": replace(CONFIG, box_weight=0.1),
+    "box 0.3": replace(CONFIG, box_weight=0.3),
+    "box 1.0": replace(CONFIG, box_weight=1.0),
+    "box 0.3, emb 64": replace(CONFIG, box_weight=0.3, emb=64),
+    "emb 64 alone": replace(CONFIG, emb=64),
+    "box 0.3, 60 epochs": replace(CONFIG, box_weight=0.3, epochs=60),
+    "60 epochs alone": replace(CONFIG, epochs=60),
 }
 FORWARD_START = 2013  # ten earlier seasons to train on
 PAIR = ["season", "team_a", "team_b"]
@@ -97,13 +108,41 @@ def compare(v5, od, results):
         report(f"v5 + pretrained (w={w:.2f})", blend(v5, od, w), results, base)
 
 
-def gate(arr, seeds=(42, 43), n_folds=6):
+def season_folds(season, n_folds=6):
+    seasons = np.unique(season)
+    return [np.isin(season, seasons[i::n_folds]) for i in range(n_folds)]
+
+
+def held_out(arr, cfg, seeds, folds) -> np.ndarray:
+    """p(the winner wins) for every game, from nets that never saw its season."""
+    p = np.zeros(len(arr["season"]))
+    for te in folds:
+        _, p[te] = fit_od(arr, ~te, seeds, cfg).margin(arr["w"][te], arr["l"][te], arr["site"][te])
+    return p
+
+
+def box(arr):
+    """BOX_SWEEP against CONFIG, paired; standard errors across seasons."""
+    folds = season_folds(arr["season"])
+    late = arr["day"] >= 100
+    loss = lambda p: -np.log(np.clip(p, 1e-6, 1))
+    for seeds in ((42, 43), (47, 48)):
+        base = loss(held_out(arr, CONFIG, seeds, folds))
+        print(f"== seeds {seeds}: CONFIG LL {base.mean():.5f}, day >= 100 {base[late].mean():.5f}", flush=True)
+        for tag, cfg in BOX_SWEEP.items():
+            new = loss(held_out(arr, cfg, seeds, folds))
+            by = pd.Series(new - base).groupby(arr["season"]).mean()
+            print(f"{tag:20s} LL {new.mean():.5f} | {(new - base).mean():+.5f} "
+                  f"(se {by.std() / len(by) ** .5:.5f}), better in {(by < 0).sum()}/{len(by)} seasons | "
+                  f"day >= 100 {(new - base)[late].mean():+.5f}", flush=True)
+
+
+def gate(arr, seeds=(42, 43)):
     """Regular-season games of held-out seasons: each SWEEP setup against a
     linear fit on the same ratings and the closing line."""
     margin, season = arr["ws"] - arr["ls"], arr["season"]
     lined = ~np.isnan(arr["line"])
-    seasons = np.unique(season)
-    folds = [np.isin(season, seasons[i::n_folds]) for i in range(n_folds)]
+    folds = season_folds(season)
     ll = lambda p: f"LL {-np.log(np.clip(p, 1e-6, 1)).mean():.4f} acc {(p > .5).mean():.4f}"
     show = lambda tag, p: print(f"{tag:30s} all {ll(p)} | lined {ll(p[lined])}", flush=True)
     line = arr["line"][lined]
@@ -119,10 +158,7 @@ def gate(arr, seeds=(42, 43), n_folds=6):
         lin_p[te] = norm.cdf(X[te] @ b / (y - Z @ b).std())
     show("linear on ratings", lin_p)
     for tag, cfg in SWEEP.items():
-        net_p = np.zeros(len(margin))
-        for te in folds:
-            _, net_p[te] = fit_od(arr, ~te, seeds, cfg).margin(arr["w"][te], arr["l"][te], arr["site"][te])
-        show(tag, net_p)
+        show(tag, held_out(arr, cfg, seeds, folds))
 
 
 def loso(arr, view, fs, results, inputs: bool):
@@ -166,12 +202,12 @@ def forward(arr, view, fs, results):
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("what", choices=["gate", "loso", "forward"])
+    p.add_argument("what", choices=["gate", "box", "loso", "forward"])
     p.add_argument("--no-inputs", action="store_true", help="loso: skip the v5-input ablation")
     args = p.parse_args(argv)
     arr, view = load_training_data()
-    if args.what == "gate":
-        gate(arr)
+    if args.what in ("gate", "box"):
+        {"gate": gate, "box": box}[args.what](arr)
         return 0
     fs, results = build_stage1_features(verbose=False), load_tourney_results()
     if args.what == "loso":
