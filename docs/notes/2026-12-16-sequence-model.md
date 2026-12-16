@@ -1,14 +1,14 @@
 # Game-sequence network (#69 idea 4)
 
-**Verdict: NOT ADOPTED.** Averaging v6's network half and half with one that
-reads a team's games one by one improves held-out regular-season log loss by
-about 0.001. Alone, the new network gains 0.0006 to 0.0008, and only the
-version that also sees the team's ratings clears the gate. Inside the v6
-blend the average is worth 0.0000 to 0.0003 on tournaments, too little to
-justify a second network. v6 stays as it is.
+**Verdict: ADOPTED as v7.** Averaging v6's network half and half with one
+that reads a team's games one by one improves held-out regular-season log
+loss by about 0.001, at more than 4 standard errors. Alone, the new network
+gains 0.0006 to 0.0008, and only the version that also sees the team's
+ratings clears the gate. Inside the blend the average is worth 0.0000 to
+0.0003 on tournaments: small, in the expected direction, and within noise.
 
-Code: commit 42f0dd5 (`python -m src.experiments.run_sequence
-{tune,gate,loso,forward}`), removed in the next commit.
+Code: `src/models/sequence.py`; driver `python -m src.experiments.run_sequence
+{tune,gate,loso,forward}`. Spec: `docs/superpowers/specs/2026-12-16-v7-blend.md`.
 
 ## What was tried
 
@@ -48,7 +48,7 @@ six season folds (a wider network was dropped there) and judged on the other fiv
 Averaging alone (four seeds) explains none of it. Hiding the order keeps
 about two thirds of the gain of "games + ratings".
 
-## Tournaments: too small to adopt
+## Tournaments: no harm, gain too small to resolve
 
 The primary candidate was committed before the first tournament run: "games
 only", averaged half and half (in logits) with v6's network, in that
@@ -70,13 +70,16 @@ single networks' totals.
 ## Reading
 
 - The sizes agree: a gain of 0.0006 to 0.0010 in a member holding a third of
-  the blend should be worth roughly 0.0002 to 0.0003. The effect is probably
-  real, and too small to matter.
+  the blend should be worth roughly 0.0002 to 0.0003. 1,516 tournament games
+  cannot resolve that, so the evidence for adopting is the regular-season
+  gate, with tournaments only a check for harm. Season counts there (13 and
+  11 of 23 better) are a coin flip.
+- Adoption rule (user, 2026-12-16): any improvement that clears noise goes
+  in, however small, unless it has an extreme cost such as training time.
 - Either sequence network alone is about level with all of v6 on tournaments
   (within one standard error every time).
 - Not tested: a larger weight for the sequence network. Choosing one after
   seeing these results would be tuning on the tournaments.
 - Box-score targets (idea 3) failed on held-out regular seasons and were
-  never scored on tournaments; game histories were, and moved them by at most
-  0.0003. Player data (#51) is the remaining idea that brings new
-  information instead of rereading the same games.
+  never scored on tournaments. Player data (#51) is the remaining idea that
+  brings new information instead of rereading the same games.
