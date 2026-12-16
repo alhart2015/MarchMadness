@@ -10,6 +10,29 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-15 -- Vegas features read corrupt lines, scores and order (#71)
+
+Before: 133 corrupt pre-tournament lines (2022 Purdue-Iowa at -489), about
+400 wrong and 840 missing scores (2011 St. John's: 12 of 27 games, average
+margin -70 instead of +3.6) and 366 duplicate listings fed the Vegas
+features. Separately, `vegas_power_rating` ordered each team's games home
+first, then road, so its recency weights favored road games; that moved
+1,412 of 1,540 team-seasons, by 1.3 points on average.
+
+Now each line is matched to its real game (`src/ingest/vegas_lines.py`,
+shared with the pretraining code), and dates, teams and scores come from
+the Kaggle results. Neutral on log loss (23 seasons, re-tuned; paired
+change +0.0002, se 0.0005, on both seed sets), kept because the features
+are now what they claim to be:
+
+| Seeds | LL before -> after | ECE | Brkt |
+|---|---|---|---|
+| 42-46 (canonical) | 0.5431 -> 0.5432 | 0.021 -> 0.023 | 2067 -> 2091 |
+| 47-51 | 0.5437 -> 0.5438 | 0.022 -> 0.019 | 2086 -> 2089 |
+
+The date-order fix alone: 0.5435 / 0.5439. On 2003-2025 alone the canonical
+frame goes 0.5461 -> 0.5463, 1964 -> 1988 brkt.
+
 ## Done 2026-12-15 -- Offense/defense pretraining (#69): PASS as a blend member
 
 A network pretrained on all 124,529 regular-season games (as-of-date

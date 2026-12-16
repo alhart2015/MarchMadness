@@ -151,12 +151,12 @@ from src.features.late_season import compute_vegas_trend
 def sample_vegas_records():
     """Team with spreads getting better (more favored) late in season."""
     return pd.DataFrame([
-        {"TeamID": 1, "Season": 2025, "date": "11/15/2025", "team_spread": 3.0},
-        {"TeamID": 1, "Season": 2025, "date": "12/01/2025", "team_spread": 2.0},
-        {"TeamID": 1, "Season": 2025, "date": "12/15/2025", "team_spread": 1.0},
-        {"TeamID": 1, "Season": 2025, "date": "02/15/2026", "team_spread": -3.0},
-        {"TeamID": 1, "Season": 2025, "date": "03/01/2026", "team_spread": -5.0},
-        {"TeamID": 1, "Season": 2025, "date": "03/10/2026", "team_spread": -7.0},
+        {"TeamID": 1, "Season": 2025, "DayNum": 12, "team_spread": 3.0},
+        {"TeamID": 1, "Season": 2025, "DayNum": 28, "team_spread": 2.0},
+        {"TeamID": 1, "Season": 2025, "DayNum": 42, "team_spread": 1.0},
+        {"TeamID": 1, "Season": 2025, "DayNum": 104, "team_spread": -3.0},
+        {"TeamID": 1, "Season": 2025, "DayNum": 118, "team_spread": -5.0},
+        {"TeamID": 1, "Season": 2025, "DayNum": 127, "team_spread": -7.0},
     ])
 
 

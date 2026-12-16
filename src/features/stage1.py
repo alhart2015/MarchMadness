@@ -24,9 +24,10 @@ from src.features.late_season import (
     compute_vegas_trend,
 )
 from src.features.team_season import compute_base_features
-from src.features.vegas import build_vegas_team_records, compute_vegas_features
+from src.features.vegas import compute_vegas_features, vegas_team_records
 from src.ingest.raw import filter_vegas_to_pre_tournament, load_raw_data, load_vegas_lines
 from src.ingest.team_mapping import TeamResolver, resolve_kenpom_ids, resolve_vegas_names
+from src.ingest.vegas_lines import attach_lines
 from src.models.matchup import build_weighted_matchup_data, expand_feature_cols
 
 SUPPLEMENTAL_WEIGHT = 0.25
@@ -86,8 +87,8 @@ def build_stage1_features(verbose: bool = True) -> FeatureSet:
     # Vegas aggregates, from pre-tournament lines only.
     vegas = filter_vegas_to_pre_tournament(load_vegas_lines())
     names = resolve_vegas_names(vegas, resolver)
-    fm = fm.merge(compute_vegas_features(vegas, names), on=["TeamID", "Season"], how="left")
-    vegas_records = build_vegas_team_records(vegas, names)
+    vegas_records = vegas_team_records(attach_lines(data["reg_season"], vegas, names))
+    fm = fm.merge(compute_vegas_features(vegas_records), on=["TeamID", "Season"], how="left")
 
     late, traj, conf, vtrend = [], [], [], []
     for season in sorted(fm["Season"].unique()):

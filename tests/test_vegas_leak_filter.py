@@ -111,9 +111,10 @@ def test_smoke_real_data_2024_uconn():
     """Integration: with real Vegas data, 2024 UConn (TeamID 1163) has
     vegas_avg_margin near +16.16 (regular-season-only) after filter,
     not +18.13 (full season)."""
-    from src.features.vegas import compute_vegas_features
+    from src.features.vegas import compute_vegas_features, vegas_team_records
     from src.ingest.raw import load_vegas_lines
     from src.ingest.team_mapping import TeamResolver, resolve_vegas_names
+    from src.ingest.vegas_lines import attach_lines
     DATA = _MANIA
     teams = pd.read_csv(DATA / "MTeams.csv")
     spellings = pd.read_csv(DATA / "MTeamSpellings.csv", encoding="latin-1")
@@ -121,7 +122,9 @@ def test_smoke_real_data_2024_uconn():
     vegas_df_filtered = filter_vegas_to_pre_tournament(vegas_df)
     resolver = TeamResolver.from_data({"teams": teams, "spellings": spellings})
     names = resolve_vegas_names(vegas_df_filtered, resolver)
-    feats = compute_vegas_features(vegas_df_filtered, names)
+    results = pd.read_csv(DATA / "MRegularSeasonDetailedResults.csv")
+    feats = compute_vegas_features(
+        vegas_team_records(attach_lines(results, vegas_df_filtered, names)))
     row = feats[(feats["TeamID"] == 1163) & (feats["Season"] == 2024)]
     assert len(row) == 1, "expected exactly one (UConn 2024) row"
     margin = float(row["vegas_avg_margin"].iloc[0])

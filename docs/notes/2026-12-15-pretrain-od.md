@@ -106,7 +106,8 @@ Lined games went from 91,986 to 91,848. The setup was chosen before the
 fixes and still ranks first; no model's log loss moved by more than 0.0003.
 
 v5 reads the same raw lines and still has the corrupt ones (#71), so the
-v5 rows, and v5's share of each blend, include them.
+v5 rows, and v5's share of each blend, include them. (Fixed later the same
+day, neutral for v5: see `docs/history.md`.)
 
 ## Caveats
 

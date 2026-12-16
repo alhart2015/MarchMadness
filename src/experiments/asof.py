@@ -12,69 +12,21 @@ earlier. Tournament games are never read.
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 import numpy as np
 import pandas as pd
 
 from src.config import data_path
-from src.ingest.raw import MASSEY_SYSTEMS, load_vegas_lines
+from src.ingest.raw import MASSEY_SYSTEMS, filter_vegas_to_pre_tournament, load_vegas_lines
 from src.ingest.team_mapping import TeamResolver, resolve_vegas_names
+from src.ingest.vegas_lines import attach_lines
 
 TOURNEY_VIEW_DAY = 134
 CARRY = 0.6
 RIDGE = 4.0            # pseudo-games of shrinkage
-MAX_LINE = 55.0        # points; larger closing lines are data errors
-MAX_LINE_GAP = 15.0    # points from the average computer-rating line
-MAX_FLIP_GAP = 10.0    # the same, when the two favor different teams
-MAX_LINE_SPREAD = 3.0  # points between two listings of one game
 MAX_RANK_AGE = 21      # days; an older ranking snapshot counts as missing
 RECENT_HALF_LIFE = 21  # days, for the recent-form ratings
 STATS = ["eff", "efg", "tov", "orb", "ftr", "tpr"]
 SYSTEMS = [s for s in MASSEY_SYSTEMS if s in ("POM", "SAG", "MOR", "WOL", "DOL", "COL")]
-
-
-def plausible_lines(v: pd.DataFrame) -> pd.Series:
-    """False for corrupt lines: the files hold entries like -489 and -158,
-    and some flipped signs, mostly at neutral sites in 2022.
-
-    Smaller opposite-sign gaps are kept. Against game results those lines
-    beat the computer average, so they are real disagreements; a line of 0
-    is likewise a real pick'em."""
-    off = (v["line"] - v["lineavg"]).abs()
-    flipped = (v["line"] * v["lineavg"] < 0) & (off > MAX_FLIP_GAP)
-    return (v["line"].abs() <= MAX_LINE) & ~(off > MAX_LINE_GAP) & ~flipped
-
-
-def match_lines(games: pd.DataFrame, lines: pd.DataFrame) -> np.ndarray:
-    """The closing line of each game, positive = winner favored; NaN without
-    one. lines: Season, day, home, road (TeamIDs), line.
-
-    Lines match on their own date first. The sources can differ by a day
-    on late games, so a game still without a line then takes one a day off,
-    but only one no other game claimed: teams that met on consecutive days
-    (2021) must not trade lines.
-
-    A neutral-site game can be listed twice, once with each team at home.
-    Listings are merged whatever the order of the teams, so the result never
-    decides which one is read; listings that contradict each other give no
-    line."""
-    listed: dict[tuple, list[float]] = {}
-    for s, d, h, r, x in zip(lines.Season, lines.day, lines.home, lines.road, lines.line):
-        key = (int(s), int(d), int(min(h, r)), int(max(h, r)))
-        listed.setdefault(key, []).append(float(x) if h < r else -float(x))
-    # Positive = the lower TeamID favored.
-    free = {k: sum(x) / len(x) for k, x in listed.items() if max(x) - min(x) <= MAX_LINE_SPREAD}
-    out = np.full(len(games), np.nan)
-    keys = list(zip(games.Season, games.DayNum, games.WTeamID, games.LTeamID))
-    for shift in (0, -1, 1):
-        for i, (s, d, w, l) in enumerate(keys):
-            if not np.isnan(out[i]):
-                continue
-            key = (s, d + shift, min(w, l), max(w, l))
-            if key in free:
-                out[i] = free.pop(key) * (1 if w < l else -1)
-    return out
 
 
 def load_games() -> pd.DataFrame:
@@ -84,20 +36,11 @@ def load_games() -> pd.DataFrame:
     g = pd.read_csv(mania / "MRegularSeasonDetailedResults.csv")
     g["site"] = g["WLoc"].map({"H": 1, "A": -1, "N": 0})
 
-    v = load_vegas_lines()
-    v = v[plausible_lines(v)]
+    v = filter_vegas_to_pre_tournament(load_vegas_lines())
     resolver = TeamResolver(pd.read_csv(mania / "MTeams.csv"),
                             pd.read_csv(mania / "MTeamSpellings.csv", encoding="latin-1"),
                             pd.read_csv(data_path("team_overrides")))
-    names = resolve_vegas_names(v, resolver)
-    zero = {int(s): datetime.strptime(str(z).strip(), "%m/%d/%Y") for s, z in
-            pd.read_csv(mania / "MSeasons.csv")[["Season", "DayZero"]].values}
-    lines = pd.DataFrame({
-        "Season": v["season"], "home": v["home"].map(names), "road": v["road"].map(names),
-        "day": (pd.to_datetime(v["date"], format="%m/%d/%Y", errors="coerce")
-                - v["season"].map(zero)).dt.days,
-        "line": v["line"]}).dropna()
-    g["line"] = match_lines(g, lines)
+    g = attach_lines(g, v, resolve_vegas_names(v, resolver))
     return g.sort_values(["Season", "DayNum", "WTeamID"]).reset_index(drop=True)
 
 
