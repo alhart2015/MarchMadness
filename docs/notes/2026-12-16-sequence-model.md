@@ -1,9 +1,11 @@
 # Game-sequence network (#69 idea 4)
 
-**Verdict: NOT ADOPTED.** Reading a team's games one by one predicts
-held-out regular-season games better than v6's network, by about 0.001 log
-loss. Inside the v6 blend that is worth 0.0000 to 0.0003 on tournaments, too
-little to justify a second network. v6 stays as it is.
+**Verdict: NOT ADOPTED.** Averaging v6's network half and half with one that
+reads a team's games one by one improves held-out regular-season log loss by
+about 0.001. Alone, the new network gains 0.0006 to 0.0008, and only the
+version that also sees the team's ratings clears the gate. Inside the v6
+blend the average is worth 0.0000 to 0.0003 on tournaments, too little to
+justify a second network. v6 stays as it is.
 
 Code: commit 42f0dd5 (`python -m src.experiments.run_sequence
 {tune,gate,loso,forward}`), removed in the next commit.
@@ -74,6 +76,7 @@ single networks' totals.
   (within one standard error every time).
 - Not tested: a larger weight for the sequence network. Choosing one after
   seeing these results would be tuning on the tournaments.
-- Box-score targets (idea 3) and game histories both leave tournaments about
-  where they were. Player data (#51) is the remaining idea that brings new
+- Box-score targets (idea 3) failed on held-out regular seasons and were
+  never scored on tournaments; game histories were, and moved them by at most
+  0.0003. Player data (#51) is the remaining idea that brings new
   information instead of rereading the same games.
