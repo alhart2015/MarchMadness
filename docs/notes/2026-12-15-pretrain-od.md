@@ -3,10 +3,12 @@
 **Verdict: PASS as a blend member, FAIL as v5 inputs.** A network trained
 only on regular-season games ties v5 on tournament games it never trains
 on, and blending the two beats v5 on both seed sets, by more in the
-forward-only check. Production is unchanged; the port is a separate step.
+forward-only check. Ported to production the same day as v6
+(`docs/superpowers/specs/2026-12-15-v6-blend.md`).
 
 Spec: `docs/superpowers/specs/2026-12-15-pretrain-od.md`.
-Code: `src/experiments/{asof,pretrain,run_pretrain}.py`. Every number
+Code: `src/features/asof.py`, `src/models/pretrain.py`,
+`src/experiments/run_pretrain.py`. Every number
 below comes from `python -m src.experiments.run_pretrain {gate,loso,forward}`.
 
 ## What was built
@@ -125,5 +127,5 @@ day, neutral for v5: see `docs/history.md`.)
 
 ## Next
 
-Fix v5's lines (#71), port as v6 (equal thirds), then box-score heads
-(#69 idea 3) and the sequence model (idea 4), where better inputs might break the plateau.
+Box-score heads (#69 idea 3) and the sequence model (idea 4), where better
+inputs might break the plateau.

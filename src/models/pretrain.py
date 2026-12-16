@@ -1,23 +1,29 @@
-"""Offense/defense network pretrained on every regular-season game (#69).
+"""The pretrained offense/defense network, the third member of v6 (#69).
 
-Each team's as-of-date ratings (src.experiments.asof) go through an
+Each team's as-of-date ratings (src.features.asof) go through an
 offense tower and a defense tower. A's points are
     mu + O(A) + D(B) + home x site + mix(o-embedding A, d-embedding B),
 and B's by swapping roles, so the expected margin is exactly antisymmetric.
 Trained on both scores (as margin and total, each Gaussian with a learned
 spread) and, optionally, on the closing line as a second look at the
 expected margin.
+
+Training games are regular-season only, so one network serves every LOSO
+holdout; a forecast of season S trains on seasons through S
+(pretrained_member).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from itertools import combinations
 
 import numpy as np
 import pandas as pd
 import torch
 from torch import nn
 
-from src.experiments.asof import TOURNEY_VIEW_DAY, feature_names
+from src.features.asof import TOURNEY_VIEW_DAY, build, feature_names, load_games
+from src.models.loso import LAST_REGULAR_DAY
 from src.models.mlp import default_device
 
 
@@ -33,6 +39,10 @@ class ODConfig:
     weight_decay: float = 1e-2
     batch: int = 2048
     epochs: int = 12
+
+
+# Chosen on held-out regular seasons (docs/notes/2026-12-15-pretrain-od.md).
+CONFIG = ODConfig(hidden=512, epochs=30)
 
 
 class ODNet(nn.Module):
@@ -182,5 +192,70 @@ def tourney_view(ratings: pd.DataFrame) -> pd.DataFrame:
     return ratings[ratings.DayNum == TOURNEY_VIEW_DAY].set_index(["Season", "TeamID"])[feature_names()]
 
 
-def variant(cfg: ODConfig = ODConfig(), **kw) -> ODConfig:
-    return replace(cfg, **kw)
+def load_training_data(through: int | None = None) -> tuple[dict, pd.DataFrame]:
+    """(game_arrays, tourney_view) over regular seasons, up to `through`."""
+    games = load_games()
+    if games["DayNum"].max() > LAST_REGULAR_DAY:
+        raise ValueError("games after Selection Sunday in the regular-season table")
+    if through is not None:
+        games = games[games["Season"] <= through].reset_index(drop=True)
+    ratings = build(games)
+    return game_arrays(games, ratings), tourney_view(ratings)
+
+
+def od_pairs(fitted: FittedOD, view: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
+    """Neutral-site p(team_a beats team_b) for pairs (season, team_a, team_b)."""
+    side = lambda c: view.loc[list(zip(pairs["season"], pairs[c]))].to_numpy(float)
+    _, p = fitted.margin(side("team_a"), side("team_b"))
+    return pairs[["season", "team_a", "team_b"]].assign(p_a_wins=p)
+
+
+class PretrainedMember:
+    """A stage-1 model whose fit() does nothing: its network is already
+    trained and its probabilities computed. predict_proba needs X indexed by
+    (season, team_a, team_b), as src.models.loso builds it.
+
+    pairs: od_pairs output with team_a < team_b. last_season: the latest
+    season the network trained on."""
+
+    def __init__(self, pairs: pd.DataFrame, last_season: int):
+        if not (pairs["team_a"] < pairs["team_b"]).all():
+            raise ValueError("pairs must have team_a < team_b")
+        self.p = pairs.set_index(["season", "team_a", "team_b"])["p_a_wins"]
+        self.last_season = int(last_season)
+
+    def fit(self, rows, holdout):
+        # LOSO rows run to the last season; a forecast's stop at its target.
+        if self.last_season > rows.season.max():
+            raise ValueError(f"the pretrained network saw season {self.last_season}, but the "
+                             f"training rows for {holdout} stop at {rows.season.max()}")
+        return self
+
+    def predict_proba(self, X) -> np.ndarray:
+        if X.index.nlevels != 3:
+            raise ValueError("X must be indexed by (season, team_a, team_b)")
+        season, a, b = (X.index.get_level_values(i).to_numpy() for i in range(3))
+        at = self.p.index.get_indexer(pd.MultiIndex.from_arrays(
+            [season, np.minimum(a, b), np.maximum(a, b)]))
+        if (at < 0).any():
+            raise ValueError(f"{(at < 0).sum()} matchups outside the pretrained pairs")
+        low = self.p.to_numpy()[at]
+        p = np.where(a < b, low, 1 - low)
+        return np.column_stack([1 - p, p])
+
+
+def pretrained_member(feature_matrix: pd.DataFrame, seeds, through: int | None = None,
+                      cfg: ODConfig = CONFIG) -> PretrainedMember:
+    """Train the network and predict every pair of teams in each season of
+    feature_matrix. through: the last season it may see (a forecast's
+    target); None, for LOSO, is the last one in feature_matrix, so a season
+    whose field is not set yet stays out, as it does for the other members."""
+    if through is None:
+        through = int(feature_matrix["Season"].max())
+    arr, view = load_training_data(through)
+    fitted = fit_od(arr, np.ones(len(arr["season"]), bool), seeds, cfg)
+    last = int(arr["season"].max())
+    pairs = [(int(s), a, b) for s, g in feature_matrix.groupby("Season") if s <= last
+             for a, b in combinations(sorted(g["TeamID"].astype(int).unique()), 2)]
+    return PretrainedMember(od_pairs(fitted, view, pd.DataFrame(
+        pairs, columns=["season", "team_a", "team_b"])), last)

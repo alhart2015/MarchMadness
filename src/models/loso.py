@@ -25,7 +25,7 @@ from sklearn.metrics import log_loss, roc_auc_score
 
 from src.config import first_season
 from src.features.stage1 import SUPPLEMENTAL_WEIGHT, FeatureSet
-from src.models.matchup import build_game_rows, build_matchup_data, build_matchup_features, expand_feature_cols
+from src.models.matchup import build_game_rows, build_matchup_features, expand_feature_cols
 
 # Training seasons are weighted exp(-|season - target| / RECENCY_TAU)
 # (docs/notes/2026-12-15-nn-loop.md, idea 10; tau fixed, not tuned).
@@ -147,15 +147,22 @@ def train_one_season(fs: FeatureSet, model, holdout: int,
     test_tourney = fs.tourney[fs.tourney["Season"] == holdout]
     if len(test_tourney) == 0:
         return None
-    X_test, y_test = build_matchup_data(fs.feature_matrix, test_tourney, fs.feature_cols)
-    if len(X_test) == 0:
+    t = build_game_rows(fs.feature_matrix, test_tourney, fs.feature_cols)
+    if len(t["y"]) == 0:
         return None
+    X_test = t["X"].set_index(_matchup_index(t["season"], t["team_a"], t["team_b"]))
     seasons = set(fs.tourney["Season"].unique()) | set(fs.regular_results["Season"].unique())
     fit = fit_on_seasons(fs, model, seasons - {holdout}, holdout, supplemental_weight)
     if fit is None:
         return None
     fitted, medians = fit
-    return SeasonFit(holdout, fitted, medians, X_test.fillna(medians), y_test, len(test_tourney))
+    return SeasonFit(holdout, fitted, medians, X_test.fillna(medians), pd.Series(t["y"], name="win"), len(test_tourney))
+
+
+def _matchup_index(season, team_a, team_b) -> pd.MultiIndex:
+    """Row labels of every X given to predict_proba: a model that rates
+    teams itself (PretrainedMember) finds them here."""
+    return pd.MultiIndex.from_arrays([season, team_a, team_b], names=["season", "team_a", "team_b"])
 
 
 def predict_field(fs: FeatureSet, fitted, medians: pd.Series, season: int,
@@ -173,12 +180,13 @@ def predict_field(fs: FeatureSet, fitted, medians: pd.Series, season: int,
             ids.append((a, b))
     if not rows:
         return pd.DataFrame(columns=["season", "team_a", "team_b", "p_a_wins"])
-    X = pd.DataFrame(rows, columns=expand_feature_cols(fs.feature_cols)).fillna(medians)
+    index = _matchup_index([season] * len(ids), *zip(*ids))
+    X = pd.DataFrame(rows, columns=expand_feature_cols(fs.feature_cols), index=index).fillna(medians)
     return pd.DataFrame({
         "season": season,
         "team_a": [a for a, _ in ids],
         "team_b": [b for _, b in ids],
-        "p_a_wins": fitted.predict_proba(X)[:, 1],
+        "p_a_wins": np.asarray(fitted.predict_proba(X))[:, 1],
     })
 
 
@@ -193,7 +201,7 @@ def _season_metrics(fit: SeasonFit) -> dict:
         "season": fit.holdout,
         "log_loss": float(log_loss(y, y_prob)),
         "brier_score": float(np.mean((y_prob - y.values) ** 2)),
-        "accuracy": float((y_prob.round() == y).mean()),
+        "accuracy": float((y_prob.round() == y.values).mean()),
         "auc": auc,
         "n_games": fit.n_games,
     }

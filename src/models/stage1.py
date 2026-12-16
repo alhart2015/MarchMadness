@@ -1,6 +1,8 @@
-"""The production stage-1 model ("v5"): a 50/50 logit blend of
+"""The production stage-1 model ("v6"): an equal logit blend of
   - Stage1XGB: XGBoost, tuned per holdout, Platt-calibrated, seed-averaged;
-  - MarginMLP (src/models/mlp.py): an antisymmetric MLP on point margin.
+  - MarginMLP (src/models/mlp.py): an antisymmetric MLP on point margin;
+  - PretrainedMember (src/models/pretrain.py): an offense/defense network
+    trained on every regular-season game.
 
 Any model run through src.models.loso.run_loso implements one method:
 
@@ -11,7 +13,7 @@ X, labels y, weights, each row's season (use it as the group for any
 internal CV or calibration: no fold may mix seasons), point margins,
 which rows are tournament games, and the v4 row set for tuning. holdout is
 the season being predicted. predict_proba(X) takes a DataFrame with X's
-columns and returns an (n, 2) array.
+columns, indexed by (season, team_a, team_b), and returns an (n, 2) array.
 """
 from __future__ import annotations
 
@@ -128,11 +130,18 @@ class Stage1Blend:
         return LogitBlend([m.fit(rows, holdout) for m in self.members], self.weights)
 
 
-def production_model(seeds=STAGE1_SEEDS, tune_trials: int | None = TUNE_TRIALS,
-                     params_by_season: dict[int, dict] | None = None) -> Stage1Blend:
-    """The production stage-1 model: 50/50 Stage1XGB + MarginMLP."""
+def v5_model(seeds=STAGE1_SEEDS, tune_trials: int | None = TUNE_TRIALS,
+             params_by_season: dict[int, dict] | None = None) -> Stage1Blend:
+    """50/50 Stage1XGB + MarginMLP: production until v6, now its baseline."""
     from src.models.mlp import MarginMLP
     return Stage1Blend([
         Stage1XGB(seeds=seeds, tune_trials=tune_trials, params_by_season=params_by_season),
         MarginMLP(seeds=seeds),
     ])
+
+
+def production_model(pretrained, seeds=STAGE1_SEEDS, tune_trials: int | None = TUNE_TRIALS,
+                     params_by_season: dict[int, dict] | None = None) -> Stage1Blend:
+    """The production stage-1 model: equal parts Stage1XGB, MarginMLP and
+    `pretrained` (src.models.pretrain.pretrained_member, same seeds)."""
+    return Stage1Blend([*v5_model(seeds, tune_trials, params_by_season).members, pretrained])

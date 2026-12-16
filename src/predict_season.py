@@ -5,7 +5,8 @@ Training uses tournament games from seasons strictly before the target,
 plus down-weighted regular-season games from those seasons and from the
 target's own regular season (all before Selection Sunday), through the same
 production model (src.models.stage1.production_model) and fit code as the
-LOSO backtest. The target season's features use only pre-tournament data.
+LOSO backtest. The pretrained network sees regular seasons through the
+target's only. The target season's features use only pre-tournament data.
 
 Outputs in output/forecast_<season>/:
   pairwise.csv       p(team_a beats team_b) for every pair in the field
@@ -36,6 +37,7 @@ from src.config import data_path, predict_season
 from src.features.stage1 import FeatureSet, build_stage1_features
 from src.ingest.raw import load_tourney_results
 from src.models.loso import fit_on_seasons, predict_field
+from src.models.pretrain import pretrained_member
 from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, production_model
 from src.score_chalk_brackets import score_pairwise_path
 
@@ -83,8 +85,9 @@ def main(argv=None) -> int:
 
     bracket = load_season_bracket(season)  # fail fast before the feature build
     fs = build_stage1_features()
-    model = production_model(seeds=[int(s) for s in args.seeds.split(",")],
-                             tune_trials=args.tune_trials)
+    seeds = [int(s) for s in args.seeds.split(",")]
+    model = production_model(pretrained_member(fs.feature_matrix, seeds, through=season),
+                             seeds=seeds, tune_trials=args.tune_trials)
     pairwise = forecast_pairwise(fs, model, season, bracket.teams)
     p = pairwise_prob_fn(pairwise, season)
 

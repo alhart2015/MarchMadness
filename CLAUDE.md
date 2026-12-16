@@ -35,14 +35,15 @@ as a leak until shown otherwise.
   loss is the secondary model metric, not an irrelevant one.
 
 Honest baselines (locked env; v4 and Vegas over 22 seasons 2003-2025
-excl. 2020, v5 over 23 with 2026 -- on the 22 alone v5 is 0.5463, 1988
-pts; v5 on seeds 47-51: 0.5438, 2089 pts, ECE 0.019):
+excl. 2020, v5 and v6 over 23 with 2026 -- on the 22 alone v6 is 0.5445,
+2053 pts; v6 on seeds 47-51: 0.5416, 2169 pts, ECE 0.021):
 
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
 | Vegas closing lines | -- | 0.545 | 0.029 |
 | Stage 1 "v4" (XGB alone; retired 2026-12-15) | 1931 | 0.5545 (acc 70.8%) | 0.024 |
-| **Stage 1 "v5" (`pairwise_v5.csv`, production, 23 seasons)** | **2091** | **0.5432** (acc 71.1%) | 0.023 |
+| Stage 1 "v5" (XGB + margin MLP; 23 seasons) | 2091 | 0.5432 (acc 71.1%) | 0.023 |
+| **Stage 1 "v6" (`pairwise_v6.csv`, production, 23 seasons)** | **2156** | **0.5412** (acc 71.3%) | 0.020 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moved
 v4 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
@@ -56,14 +57,17 @@ Their code, and every closed experiment driver, was deleted 2026-12-14;
 
 ## Production pipeline
 
-Production is stage 1 alone ("v5", 2026-12-15): a fixed 50/50 logit blend
-of XGB (per-holdout Optuna tuning on the v4 rows, slope-only Platt on
-tournament rows, five seeds) and an antisymmetric MLP trained on point
-margin (five seeds), over 67 team-season feature diffs. Training rows:
+Production is stage 1 alone ("v6", 2026-12-15): an equal, fixed logit blend
+of three members, five seeds each. The first two (v5) are XGB (per-holdout Optuna tuning on the v4 rows, slope-only Platt on
+tournament rows) and an antisymmetric MLP trained on point margin, over 67 team-season feature diffs. Training rows:
 tournament games plus every regular-season game between seeded teams --
 the target season's own included, up to Selection Sunday -- weighted by
 kind (1 / 0.25) and recency (exp(-|season - target| / 10)).
-Spec: `docs/superpowers/specs/2026-12-15-v5-blend.md`.
+The third is an offense/defense network pretrained on all 124,529
+regular-season games, from as-of-date ratings of every Division I team. It
+never trains on a tournament game, so one network serves every LOSO
+holdout; a forecast of S trains it on seasons through S only.
+Specs: `docs/superpowers/specs/2026-12-15-{v5-blend,pretrain-od,v6-blend}.md`.
 
 | Module | Role |
 |---|---|
@@ -74,15 +78,19 @@ Spec: `docs/superpowers/specs/2026-12-15-v5-blend.md`.
 | `src/models/loso.py` | `training_rows` (the row policy), `fit_on_seasons`, `run_loso(features, model)`: model-agnostic LOSO |
 | `src/models/stage1.py` | `production_model()`, `Stage1XGB`, `Stage1Blend`, and the model interface |
 | `src/models/mlp.py` | `MarginMLP` (torch; GPU when available) |
+| `src/features/asof.py` | Ratings of every Division I team before every game day |
+| `src/models/pretrain.py` | The pretrained network; `pretrained_member()` makes it a blend member |
 | `src/score_chalk_brackets.py` | The bracket-points metric |
 
 A new model class is a `fit(rows: TrainingRows, holdout)` object passed
 to `run_loso`; it sees exactly the production features, rows and weights.
+`X` in `predict_proba` is indexed by (season, team_a, team_b) for models
+that rate teams themselves.
 
 | Output (force-added) | Producer | Runtime |
 |---|---|---|
-| `output/pairwise_v5.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~10 min (holdouts in parallel, MLP on the GPU) |
-| `output/v5_loso_params_by_season.json` (per-holdout tuned XGB params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
+| `output/pairwise_v6.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~10 min (holdouts in parallel, MLP on the GPU) |
+| `output/v6_loso_params_by_season.json` (per-holdout tuned XGB params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
 
 Forecast: `python -m src.predict_season [--season S]` (default
 `seasons.predict_season`) trains on tournaments strictly before S (plus
@@ -90,7 +98,9 @@ regular seasons through S's), through
 the same `fit_on_seasons` as LOSO, and writes `output/forecast_S/`
 (pairwise, chalk bracket, Monte Carlo advancement). It needs S's seeds
 (Selection Sunday). `--season 2025` is a backtest and prints its own
-metrics. Other entry point: `ablate_stage1` (feature ablations). `src/pool_optimizer.py` is
+metrics. Other entry points: `ablate_stage1` (feature ablations) and
+`src.experiments.run_pretrain` (the pretrained network against v5, including
+the forward-only check). `src/pool_optimizer.py` is
 not usable: it reads 2026 bracket files written by the pre-leak-fix model,
 and nothing can regenerate them (#45 replaces it).
 

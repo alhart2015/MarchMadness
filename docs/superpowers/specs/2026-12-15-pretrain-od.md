@@ -1,7 +1,7 @@
 # Spec: offense/defense pretraining (2026-12-15)
 
-Research model for #69 (ideas 1, 2, 5). Code in `src/experiments/`;
-production (v5) is unchanged. Results: `docs/notes/2026-12-15-pretrain-od.md`.
+Research model for #69 (ideas 1, 2, 5), since ported to production as a
+member of v6 (`2026-12-15-v6-blend.md`). Results: `docs/notes/2026-12-15-pretrain-od.md`.
 
 ## Inputs: as-of-date ratings (`asof.py`)
 
