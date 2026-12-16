@@ -1,8 +1,9 @@
 """Per-team-season features from Vegas closing lines.
 
-Callers must pass lines already filtered with
-src.ingest.raw.filter_vegas_to_pre_tournament: tournament lines would leak
-season S's results into its own features.
+Built from regular-season results with lines attached
+(src.ingest.vegas_lines.attach_lines), so dates, scores and teams are the
+real ones. Tournament games must never be passed: they would leak season S's
+results into its own features.
 """
 from __future__ import annotations
 
@@ -10,43 +11,31 @@ import numpy as np
 import pandas as pd
 
 
+def vegas_team_records(games: pd.DataFrame) -> pd.DataFrame:
+    """Two rows per lined game, one for each team, in date order: TeamID,
+    Season, DayNum, team_spread (negative = favored), margin."""
+    g = games.dropna(subset=["line"])
+    margin = g["WScore"] - g["LScore"]
+    sides = [pd.DataFrame({"TeamID": g[team], "Season": g["Season"], "DayNum": g["DayNum"],
+                           "team_spread": -sign * g["line"], "margin": sign * margin})
+             for team, sign in (("WTeamID", 1), ("LTeamID", -1))]
+    return pd.concat(sides).sort_values(["Season", "DayNum", "TeamID"], ignore_index=True)
 
-def compute_vegas_features(vegas_df: pd.DataFrame,
-                           name_resolution: dict[str, int]) -> pd.DataFrame:
+
+def compute_vegas_features(records: pd.DataFrame) -> pd.DataFrame:
     """TeamID, Season, vegas_avg_spread, vegas_avg_margin, vegas_ats_pct,
-    vegas_power_rating, vegas_consistency, vegas_game_count.
+    vegas_power_rating (spread weighted toward recent games),
+    vegas_consistency, vegas_game_count, from vegas_team_records().
 
-    team_spread < 0 means the team was favored. Team-seasons with fewer
-    than 3 lined games are skipped.
+    Team-seasons with fewer than 3 lined games are skipped.
     """
-    vegas_df = vegas_df.copy()
-    vegas_df["home_id"] = vegas_df["home"].map(name_resolution)
-    vegas_df["road_id"] = vegas_df["road"].map(name_resolution)
-    matched = vegas_df.dropna(subset=["home_id", "road_id"]).copy()
-    matched["home_id"] = matched["home_id"].astype(int)
-    matched["road_id"] = matched["road_id"].astype(int)
-    matched["actual_margin"] = matched["hscore"] - matched["rscore"]
-
-    home = pd.DataFrame({
-        "TeamID": matched["home_id"], "Season": matched["season"],
-        "team_spread": -matched["line"], "actual_margin": matched["actual_margin"],
-        "neutral": matched["neutral"],
-    })
-    road = pd.DataFrame({
-        "TeamID": matched["road_id"], "Season": matched["season"],
-        "team_spread": matched["line"], "actual_margin": -matched["actual_margin"],
-        "neutral": matched["neutral"],
-    })
-    records = pd.concat([home, road], ignore_index=True).dropna(
-        subset=["team_spread", "actual_margin"])
-
     rows = []
     for (tid, season), grp in records.groupby(["TeamID", "Season"]):
         n = len(grp)
         if n < 3:
             continue
         spreads = grp["team_spread"].values
-        margins = grp["actual_margin"].values
+        margins = grp["margin"].values
         ats_margin = margins + spreads  # positive = covered
         ats_wins = np.sum(ats_margin > 0)
         ats_total = ats_wins + np.sum(ats_margin < 0)
@@ -63,20 +52,3 @@ def compute_vegas_features(vegas_df: pd.DataFrame,
             "vegas_game_count": n,
         })
     return pd.DataFrame(rows)
-
-
-def build_vegas_team_records(vegas_df: pd.DataFrame,
-                             name_resolution: dict[str, int]) -> pd.DataFrame:
-    """Per-team dated spreads (TeamID, Season, date, team_spread), for the
-    late-season spread trend."""
-    records = []
-    for _, row in vegas_df.iterrows():
-        home_id = name_resolution.get(row["home"])
-        road_id = name_resolution.get(row["road"])
-        if home_id is None or road_id is None or pd.isna(row["line"]):
-            continue
-        records.append({"TeamID": home_id, "Season": row["season"],
-                        "date": row["date"], "team_spread": -row["line"]})
-        records.append({"TeamID": road_id, "Season": row["season"],
-                        "date": row["date"], "team_spread": row["line"]})
-    return pd.DataFrame(records)

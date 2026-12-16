@@ -173,7 +173,7 @@ def compute_vegas_trend(
     Negative delta means the market thinks the team is getting stronger.
 
     Args:
-        vegas_records: DataFrame with TeamID, Season, date (str MM/DD/YYYY),
+        vegas_records: DataFrame with TeamID, Season, DayNum,
             team_spread (negative = favored).
         season: Season year.
         late_days: Number of days before the last game date to define "late."
@@ -182,16 +182,14 @@ def compute_vegas_trend(
     if df.empty:
         return pd.DataFrame(columns=["TeamID", "Season", "vegas_late_spread_delta"])
 
-    df["parsed_date"] = pd.to_datetime(df["date"], format="mixed", dayfirst=False)
-    max_date = df["parsed_date"].max()
-    cutoff = max_date - pd.Timedelta(days=late_days)
+    cutoff = df["DayNum"].max() - late_days
 
     rows = []
     for tid, grp in df.groupby("TeamID"):
         if len(grp) < 5:
             continue
         season_avg = grp["team_spread"].mean()
-        late_games = grp[grp["parsed_date"] >= cutoff]
+        late_games = grp[grp["DayNum"] >= cutoff]
         if len(late_games) < 2:
             continue
         late_avg = late_games["team_spread"].mean()

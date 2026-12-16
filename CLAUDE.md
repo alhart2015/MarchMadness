@@ -35,14 +35,14 @@ as a leak until shown otherwise.
   loss is the secondary model metric, not an irrelevant one.
 
 Honest baselines (locked env; v4 and Vegas over 22 seasons 2003-2025
-excl. 2020, v5 over 23 with 2026 -- on the 22 alone v5 is 0.5461, 1964
-pts; v5 on seeds 47-51: 0.5437, 2086 pts, ECE 0.022):
+excl. 2020, v5 over 23 with 2026 -- on the 22 alone v5 is 0.5463, 1988
+pts; v5 on seeds 47-51: 0.5438, 2089 pts, ECE 0.019):
 
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
 | Vegas closing lines | -- | 0.545 | 0.029 |
 | Stage 1 "v4" (XGB alone; retired 2026-12-15) | 1931 | 0.5545 (acc 70.8%) | 0.024 |
-| **Stage 1 "v5" (`pairwise_v5.csv`, production, 23 seasons)** | **2067** | **0.5431** (acc 71.1%) | 0.021 |
+| **Stage 1 "v5" (`pairwise_v5.csv`, production, 23 seasons)** | **2091** | **0.5432** (acc 71.1%) | 0.023 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moved
 v4 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
@@ -68,6 +68,7 @@ Spec: `docs/superpowers/specs/2026-12-15-v5-blend.md`.
 | Module | Role |
 |---|---|
 | `src/ingest/raw.py`, `src/ingest/team_mapping.py` | Load raw data; resolve KenPom/Vegas names to `TeamID` |
+| `src/ingest/vegas_lines.py` | Match closing lines to real games, dropping corrupt ones; scores and dates never come from the Vegas files |
 | `src/features/stage1.py` | `build_stage1_features()` -> `FeatureSet` (matrix, 67 feature cols, games, top-80 sets) |
 | `src/features/{team_season,vegas,late_season,coach,...}.py` | The feature computations |
 | `src/models/loso.py` | `training_rows` (the row policy), `fit_on_seasons`, `run_loso(features, model)`: model-agnostic LOSO |
