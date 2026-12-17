@@ -10,6 +10,16 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-16 -- v9: a spread for each game (#69 idea 6)
+
+Both regular-season networks learn how uncertain each game is from who won,
+instead of one constant. Held-out regular seasons: -0.0012 log loss (se
+0.0003) on both seed pairs, two thirds of it better overall confidence.
+Tournament LOSO 0.5407 -> 0.5404 (seeds 47-51: 0.5412 -> 0.5406), brkt 2178 ->
+2198 (2163 -> 2172), within noise. March weights (late and neutral-site games
+count more) passed alone, -0.0004 from day 100 on, but added nothing on top.
+`docs/notes/2026-12-16-game-spread.md`.
+
 ## Done 2026-12-16 -- v8: player rosters (#51)
 
 ESPN player box scores tell both regular-season networks who is on each team:

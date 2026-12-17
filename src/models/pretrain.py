@@ -1,4 +1,4 @@
-"""The pretrained offense/defense network, a member of v6 to v8 (#69).
+"""The pretrained offense/defense network, a member of the blend since v6 (#69).
 
 Each team's as-of-date ratings (src.features.asof) and, since v8, what is
 known of its roster (src.features.roster) go through an
@@ -7,7 +7,9 @@ offense tower and a defense tower. A's points are
 and B's by swapping roles, so the expected margin is exactly antisymmetric.
 Trained on both scores (as margin and total, each Gaussian with a learned
 spread) and, optionally, on the closing line as a second look at the
-expected margin.
+expected margin. Since v9, P(A wins) = Phi(margin / s) with s its own function
+of both teams, trained on who won: the margin's spread overstates the chance
+of an upset, because blowouts vary in size without being in doubt.
 
 Training games are regular-season only, so one network serves every LOSO
 holdout; a forecast of season S trains on seasons through S
@@ -15,7 +17,7 @@ holdout; a forecast of season S trains on seasons through S
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 
 import numpy as np
@@ -42,10 +44,16 @@ class ODConfig:
     weight_decay: float = 1e-2
     batch: int = 2048
     epochs: int = 12
+    late_half_life: float | None = None  # days before Selection Sunday at which a game counts half
+    neutral_weight: float = 1.0          # weight of a neutral-site game
+    spread: str | None = None  # each game's own spread, learned from its "margin" or from who "win"s
+    win_weight: float = 1.0    # weight of the win loss when spread="win"
 
 
-# Chosen on held-out regular seasons (docs/notes/2026-12-15-pretrain-od.md).
-CONFIG = ODConfig(hidden=512, epochs=30)
+# Chosen on held-out regular seasons (docs/notes/2026-12-15-pretrain-od.md);
+# spread since v9 (docs/notes/2026-12-16-game-spread.md).
+V8_CONFIG = ODConfig(hidden=512, epochs=30)
+CONFIG = replace(V8_CONFIG, spread="win")
 
 
 class ODNet(nn.Module):
@@ -62,6 +70,11 @@ class ODNet(nn.Module):
         self.log_s_margin = nn.Parameter(torch.tensor(np.log(11.0), dtype=torch.float32))
         self.log_s_total = nn.Parameter(torch.tensor(np.log(17.0), dtype=torch.float32))
         self.log_s_line = nn.Parameter(torch.tensor(np.log(3.0), dtype=torch.float32))
+        self.spread = None
+        if cfg.spread:  # starts at zero: every game at log_s_margin
+            self.spread = nn.Linear(2 * cfg.emb, 1, bias=False)
+            self.spread_total = nn.Parameter(torch.tensor(0.0))
+            nn.init.zeros_(self.spread.weight)
 
     def team(self, x):
         """(offense, defense) outputs; column 0 of each is the team's scalar
@@ -69,13 +82,42 @@ class ODNet(nn.Module):
         return self.off(x), self.dfn(x)
 
     def forward(self, xa, xb, site):
+        return self.outcome(xa, xb, site)[:2]
+
+    def outcome(self, xa, xb, site):
+        """(A's points, B's points, log s), with P(A wins) = Phi(margin / s).
+        s is the same from either side: the margin's standard deviation, or,
+        with spread="win", whatever scale fits who won."""
         (oa, da), (ob, db) = self.team(xa), self.team(xb)
         pa = self.mu + oa[:, 0] + db[:, 0] + self.home * site
         pb = self.mu + ob[:, 0] + da[:, 0] - self.home * site
         if self.mixer is not None:
             pa = pa + self.mixer(torch.cat([oa[:, 1:], db[:, 1:]], 1)).squeeze(1)
             pb = pb + self.mixer(torch.cat([ob[:, 1:], da[:, 1:]], 1)).squeeze(1)
-        return pa, pb
+        log_s = self.log_s_margin
+        if self.spread is not None:
+            shift = sum(self.spread(torch.cat([o[:, 1:], d[:, 1:]], 1)).squeeze(1) for o, d in ((oa, da), (ob, db)))
+            shift = shift + self.spread_total * (pa + pb - 2 * self.mu) / 20
+            log_s = log_s + 0.5 * torch.tanh(shift)  # within a factor of 1.65 either way
+        return pa, pb, log_s
+
+
+def score_loss(net: ODNet, cfg: ODConfig, m, pa, pb, log_s, won, lost):
+    """Per-game loss on the final score; A is the winner, m = pa - pb."""
+    loss = cfg.score_weight * (_nll(won - lost - m, net.log_s_margin if cfg.spread == "win" else log_s)
+                               + _nll(won + lost - pa - pb, net.log_s_total))
+    if cfg.spread == "win":
+        loss = loss - cfg.win_weight * torch.special.log_ndtr(m / log_s.exp())
+    return loss
+
+
+def game_weights(arr: dict, cfg: ODConfig) -> np.ndarray:
+    """Training weight of each game: more for late and neutral-site games,
+    which are more like a tournament, if cfg says so."""
+    w = np.where(arr["site"] == 0, cfg.neutral_weight, 1.0)
+    if cfg.late_half_life is not None:
+        w = w * 0.5 ** ((TOURNEY_VIEW_DAY - arr["day"]) / cfg.late_half_life)
+    return w
 
 
 def _nll(err, log_s):
@@ -153,9 +195,9 @@ class FittedOD:
         s = self._t(np.zeros(len(xa)) if site is None else site)
         ms, ps = [], []
         for net in self.nets:
-            pa, pb = net(a, b, s)
+            pa, pb, log_s = net.outcome(a, b, s)
             ms.append((pa - pb).cpu().numpy())
-            ps.append(torch.special.ndtr((pa - pb) / net.log_s_margin.exp()).cpu().numpy())
+            ps.append(torch.special.ndtr((pa - pb) / log_s.exp()).cpu().numpy())
         return np.mean(ms, 0).astype(float), np.mean(ps, 0).astype(float)
 
     @torch.no_grad()
@@ -168,7 +210,7 @@ class FittedOD:
                 np.mean([d[:, 0].cpu().numpy() for _, d in outs], 0))
 
 
-def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weight=None,
+def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None,
            on_epoch=None) -> FittedOD:
     """Train one net per seed on arr's games where mask. on_epoch(epoch,
     FittedOD of the single net) is called each epoch (diagnostics only)."""
@@ -180,7 +222,7 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weig
     site, ws, ls = t(arr["site"][idx]), t(arr["ws"][idx]), t(arr["ls"][idx])
     line = t(np.nan_to_num(arr["line"][idx]))
     has = t(~np.isnan(arr["line"][idx]))
-    gw = t(np.ones(len(idx)) if weight is None else weight[idx])
+    gw = t(game_weights(arr, cfg)[idx])
     nets = []
     for seed in seeds:
         torch.manual_seed(seed)
@@ -191,10 +233,9 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None, weig
         for ep in range(1, cfg.epochs + 1):
             net.train()
             for b in torch.randperm(len(idx), device=dev).split(cfg.batch):
-                pa, pb = net(w[b], l[b], site[b])
+                pa, pb, log_s = net.outcome(w[b], l[b], site[b])
                 m = pa - pb
-                loss = cfg.score_weight * (_nll(ws[b] - ls[b] - m, net.log_s_margin)
-                                           + _nll(ws[b] + ls[b] - pa - pb, net.log_s_total))
+                loss = score_loss(net, cfg, m, pa, pb, log_s, ws[b], ls[b])
                 loss = loss + cfg.line_weight * has[b] * _nll(line[b] - m, net.log_s_line)
                 loss = (gw[b] * loss).sum() / gw[b].sum()
                 opt.zero_grad()

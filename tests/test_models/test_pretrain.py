@@ -10,7 +10,7 @@ from src.experiments.run_pretrain import blend
 from src.features.asof import SYSTEMS, feature_names
 from src.models.loso import run_loso
 from src.features.roster import roster_names
-from src.models.pretrain import ODConfig, PretrainedMember, fit_od, fit_scaler, game_arrays, hide_rosters
+from src.models.pretrain import ODConfig, PretrainedMember, fit_od, fit_scaler, game_arrays, game_weights, hide_rosters
 from src.models.sequence import SeqConfig, pretrained_members
 from src.models.stage1 import Stage1Blend, production_model
 from src.predict_season import forecast_pairwise
@@ -156,3 +156,34 @@ def test_production_blend_holds_both_networks():
     blend4 = production_model((od, seq), seeds=[0])
     assert blend4.members[2:] == [od, seq]
     np.testing.assert_allclose(blend4.weights, [1 / 3, 1 / 3, 1 / 6, 1 / 6])
+
+
+def test_game_weights_favor_late_and_neutral_games():
+    arr = {"site": np.array([1, 0, -1, 0]), "day": np.array([134, 134, 104, 104])}
+    np.testing.assert_array_equal(game_weights(arr, ODConfig()), 1)
+    np.testing.assert_allclose(game_weights(arr, ODConfig(late_half_life=30, neutral_weight=2)), [1, 2, 0.5, 1])
+
+
+@pytest.mark.parametrize("spread", ["margin", "win"])
+def test_spread_is_learned_and_the_same_from_either_side(spread):
+    """Margins three times as noisy when both teams are volatile."""
+    k, n, rng = len(feature_names()), 6000, np.random.default_rng(0)
+    i = feature_names().index("tempo")
+    a, b = rng.normal(size=(n, k)), rng.normal(size=(n, k))
+    a[:, i] = b[:, i] = rng.choice([-1, 1], n)
+    o = feature_names().index("off_eff")
+    m = 6 * (a[:, o] - b[:, o]) + rng.normal(0, np.where(a[:, i] > 0, 15, 5))
+    flip = (m < 0)[:, None]  # the first side is the winner
+    a, b, m = np.where(flip, b, a), np.where(flip, a, b), np.abs(m)
+    arr = {"w": a, "l": b, "site": np.zeros(n), "ws": 70 + m / 2, "ls": 70 - m / 2, "line": np.full(n, np.nan),
+           "day": np.full(n, 50)}
+    cfg = ODConfig(hidden=32, epochs=20, batch=256, spread=spread)
+    net = fit_od(arr, np.ones(n, bool), [0], cfg, device=CPU)
+    xa, xb = (torch.tensor(net.scaler(x)) for x in (a, b))
+    site = torch.tensor(rng.integers(-1, 2, n), dtype=torch.float32)
+    with torch.no_grad():
+        pa, pb, s = net.nets[0].outcome(xa, xb, site)
+        pb2, pa2, s2 = net.nets[0].outcome(xb, xa, -site)
+    np.testing.assert_allclose(s, s2, atol=1e-5)
+    np.testing.assert_allclose(pa - pb, pa2 - pb2, atol=1e-3)
+    assert s[a[:, i] > 0].exp().mean() > 1.4 * s[a[:, i] < 0].exp().mean()
