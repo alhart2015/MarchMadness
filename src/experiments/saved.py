@@ -24,7 +24,19 @@ CACHE = ROOT / "data" / "cache" / "held_out"
 # Code between the arrays and the predictions. How the arrays themselves were
 # made needs no entry: their contents are part of the key.
 CODE = [ROOT / "src" / p for p in ("models/pretrain.py", "models/sequence.py", "models/mlp.py",
-                                   "features/asof.py", "features/roster.py")]
+                                   "features/asof.py", "features/roster.py", "experiments/saved.py")]
+
+
+def _code_id(paths=None) -> str:
+    h = hashlib.blake2b(digest_size=16)
+    for path in paths or CODE:
+        h.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()
+
+
+# Read once, next to the imports above: a long run keeps using the code it
+# started with, even if the files are edited or the branch switched meanwhile.
+CODE_ID = _code_id()
 
 
 def _od(arr, test, seeds, cfg):
@@ -53,11 +65,9 @@ def _common(arr: dict) -> "hashlib.blake2b":
     h = hashlib.blake2b(digest_size=16)
     for name in sorted(arr):
         _update(h, name, arr[name])
-    for path in CODE:
-        h.update(path.read_bytes().replace(b"\r\n", b"\n"))
     dev = torch.device(default_device())
     gpu = torch.cuda.get_device_name(dev) if dev.type == "cuda" else "cpu"
-    h.update(f"{torch.__version__} {np.__version__} {gpu}".encode())
+    h.update(f"{CODE_ID} {torch.__version__} {np.__version__} {gpu}".encode())
     return h
 
 

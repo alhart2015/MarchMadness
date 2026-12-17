@@ -1,5 +1,6 @@
 """Saved held-out predictions are reused only when nothing has changed."""
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -60,15 +61,29 @@ def test_any_change_trains_again(run, change):
     assert run(**change)[1] == 2
 
 
-def test_changed_model_code_trains_again(run, monkeypatch, tmp_path):
-    code = tmp_path / "model.py"
-    monkeypatch.setattr(saved, "CODE", [code])
-    code.write_bytes(b"a = 1\n")
+def test_changed_code_trains_again(run, monkeypatch):
     run()
-    code.write_bytes(b"a = 1\r\n")  # git may rewrite line endings
-    assert run()[1] == 0
-    code.write_bytes(b"a = 2\n")
+    monkeypatch.setattr(saved, "CODE_ID", "other")
     assert run()[1] == 2
+
+
+def test_code_id_follows_contents_but_not_line_endings(tmp_path):
+    code = tmp_path / "model.py"
+    ids = []
+    for text in (b"a = 1\n", b"a = 1\r\n", b"a = 2\n"):
+        code.write_bytes(text)
+        ids.append(saved._code_id([code]))
+    assert ids[0] == ids[1] != ids[2]
+    assert Path(saved.__file__).resolve() in saved.CODE  # its own fit calls count too
+
+
+def test_editing_files_during_a_run_does_not_relabel_its_predictions(run, monkeypatch, tmp_path):
+    """The networks in memory are still the old ones."""
+    edited = tmp_path / "model.py"
+    edited.write_bytes(b"new code\n")
+    run()
+    monkeypatch.setattr(saved, "CODE", [edited])
+    assert run()[1] == 0
 
 
 def test_a_game_in_no_fold_raises(run):
