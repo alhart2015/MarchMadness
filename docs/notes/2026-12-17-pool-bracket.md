@@ -1,0 +1,61 @@
+# Bracket pool picks: first results on 2025 (2026-12-17)
+
+The goal is winning pools (#45). The chalk bracket picks what most entrants
+pick, so it mostly ties the crowd. This picks a bracket for P(first) in a pool
+of N, against opponents drawn from the public's pick shares, trusting the
+model where it disagrees with the public.
+
+Only 2025 has public picks (`Public Picks.csv`). Probabilities: v8's LOSO
+frame. 10,000 tournaments to choose on, 10,000 others to report on; 5,000
+public brackets per set drawn into each pool. Runs in about 30 s.
+
+## Where the edge comes from (2025)
+
+| Team | Model P(champion) | Public picked champion | Model P(F4) | Public F4 |
+|---|---|---|---|---|
+| Duke | 0.171 | 0.307 | 0.434 | 0.667 |
+| Florida | 0.125 | 0.205 | 0.368 | 0.588 |
+| Auburn | 0.150 | 0.111 | 0.408 | 0.523 |
+| Houston | 0.125 | 0.088 | 0.353 | 0.465 |
+| Tennessee | 0.063 | 0.033 | 0.242 | 0.262 |
+
+The public overpicks Duke and Florida; Auburn, Houston and Tennessee are
+nearly as likely to win and picked far less.
+
+## Results (held-out simulations)
+
+| Pool | Bracket | P(first) | P(top 3) | Beaten | Exp pts | P(first), truth x0.8 | Real pts 2025 |
+|---|---|---|---|---|---|---|---|
+| 25 | chalk (Duke) | 0.068 | 0.250 | 0.762 | 85.3 | 0.048 | 106 |
+| 25 | for P(first) (Auburn) | **0.119** | 0.270 | 0.689 | 82.0 | 0.092 | 102 |
+| 100 | chalk | 0.014 | 0.044 | 0.763 | 85.3 | 0.008 | 106 |
+| 100 | for P(first) (Houston) | **0.034** | 0.090 | 0.652 | 79.7 | 0.028 | 111 |
+| 200 | chalk | 0.005 | 0.022 | 0.763 | 85.3 | 0.002 | 106 |
+| 200 | for P(first) (Tennessee) | **0.025** | 0.055 | 0.665 | 79.0 | 0.018 | 104 |
+
+- For first place, a less popular champion roughly doubles the chance in a
+  pool of 25-100, more in larger pools, at a cost of 3-6 expected points.
+- The share of entrants beaten is best near chalk (chalk plus a few
+  early upsets): the goals pull apart, so the goal must be chosen.
+- Truth x0.8 (the model overconfident): most of the edge remains.
+- Champions the search ranks near-equal (Auburn, Houston, Tennessee) swap
+  between runs; that choice is within simulation noise.
+
+## Checks
+
+- Sampled opponents match the public shares within 0.007 in every round,
+  after rescaling incomplete brackets (each game's shares summed to
+  0.96-1.00) and fitting pick strengths.
+- A fresh public bracket wins a pool of N with probability 1/N.
+
+## Limits
+
+- P(first) assumes the model's probabilities are the truth. The stress test
+  covers miscalibration, not the model being wrong about particular teams.
+- One season of public picks, and they are ESPN-wide shares: a private pool
+  may pick differently (more local favorites).
+- 2025's real outcome (Florida won) is one draw, not evidence.
+- For 2027: the public shares are needed after Selection Sunday; the source
+  is open.
+
+Driver: `python -m src.pool.run_bracket [--season S] [--pairwise ...]`.

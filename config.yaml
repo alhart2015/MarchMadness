@@ -15,6 +15,7 @@ data:
   team_overrides: "data/team_name_overrides.csv"
   espn_teams: "data/espn_team_ids.csv"                # ESPN team id -> TeamID, checked against scores
   player_games: "data/player_games.parquet"           # python -m src.ingest.espn_players
+  public_picks: "data/raw/kaggle/Public Picks.csv"    # share of public brackets picking each team per round (pools)
   # Tournament results the bundle does not have yet, appended to its own
   # (compact schema; provenance in docs/notes/2026-12-15-tourney-2026.md).
   # Loading raises if the bundle already covers a season listed here:

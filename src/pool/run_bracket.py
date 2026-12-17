@@ -1,0 +1,140 @@
+"""Pool brackets for a season with public picks (2025 so far).
+
+    python -m src.pool.run_bracket [--season 2025] [--pairwise output/pairwise_v8.csv]
+
+For each pool size, the bracket that maximizes P(first), P(top 3) and the
+share of entrants beaten, chosen on one set of simulations and reported on
+an independent one, next to the chalk bracket. Then each bracket's score in
+the real tournament and where that would have placed it in pools of
+simulated public entrants.
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+
+from src.bracket.slots import load_season_bracket, pairwise_prob_fn, slot_round
+from src.config import data_path, round_scoring
+from src.ingest.raw import load_tourney_results
+from src.pool.bracket_pool import Pool, candidates, improve, scores, slot_points
+from src.pool.field import Field, build_field
+from src.pool.public import fit_strengths, load_public_picks, sample_brackets, shares
+
+SIZES = (25, 50, 100, 200)
+GOALS = ("top1", "top3", "beaten")
+N_SIMS = 10_000      # tournaments per simulation set
+N_OPPONENTS = 5_000  # public brackets per set, drawn into each pool
+STRESS = (0.8, 1.25)  # the truth less and more confident than the model (logit scale)
+
+
+def first_four_winners(bracket, results: pd.DataFrame) -> dict[str, int]:
+    r = results[results.Season == bracket.season]
+    played = {frozenset((w, l)): w for w, l in zip(r.WTeamID, r.LTeamID)}
+    out = {}
+    for slot, strong, weak in bracket.games:
+        if slot_round(slot) == 0:
+            pair = frozenset((bracket.seed_to_team[strong], bracket.seed_to_team[weak]))
+            if pair not in played:
+                raise ValueError(f"First Four {slot} of {bracket.season} has no result")
+            out[slot] = played[pair]
+    return out
+
+
+def actual_bracket(field: Field, results: pd.DataFrame) -> np.ndarray | None:
+    """The real winners of the 63 games, or None if the tournament is not over."""
+    r = results[results.Season == field.season]
+    played = {frozenset((w, l)): w for w, l in zip(r.WTeamID, r.LTeamID)}
+    idx, out = field.index, np.empty(len(field.slots), dtype=np.int16)
+    for j in range(len(field.slots)):
+        a = field.left[j] if field.left_team[j] else out[field.left[j]]
+        b = field.right[j] if field.right_team[j] else out[field.right[j]]
+        w = played.get(frozenset((int(field.teams[a]), int(field.teams[b]))))
+        if w is None:
+            return None
+        out[j] = idx[w]
+    return out
+
+
+def simulation_set(field, q, points, rng):
+    winners = field.simulate(N_SIMS, rng)
+    opp = scores(sample_brackets(field, q, N_OPPONENTS, rng), winners, points)
+    return winners, {n: Pool.build(opp, n, rng) for n in SIZES}
+
+
+def tempered(field: Field, k: float) -> Field:
+    p = np.clip(field.prob, 1e-9, 1 - 1e-9)
+    return replace(field, prob=1 / (1 + np.exp(-k * np.log(p / (1 - p)))))
+
+
+def describe(field: Field, bracket: np.ndarray, names, seeds) -> str:
+    t = lambda i: f"{names[int(field.teams[i])]} ({seeds[int(field.teams[i])]})"
+    final = len(field.slots) - 1
+    f4 = [bracket[j] for j in np.flatnonzero(field.rounds == 4)]
+    a, b = field.sides(bracket)
+    other = np.where(bracket == a, b, a)
+    upsets = [t(bracket[j]) for j in np.flatnonzero(field.rounds <= 3)
+              if field.prob[bracket[j], other[j]] < 0.5]
+    return (f"champion {t(bracket[final])}; F4 {', '.join(t(i) for i in f4)}"
+            + (f"; early upsets {', '.join(upsets)}" if upsets else ""))
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--season", type=int, default=2025)
+    ap.add_argument("--pairwise", default="output/pairwise_v8.csv")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args(argv)
+
+    results = load_tourney_results()
+    bracket = load_season_bracket(args.season)
+    p = pairwise_prob_fn(pd.read_csv(args.pairwise), args.season)
+    field = build_field(bracket, p, first_four_winners(bracket, results))
+    q = fit_strengths(field, shares(field, load_public_picks(args.season)))
+    points = slot_points(field, round_scoring())
+    names = pd.read_csv(data_path("mania_dir") / "MTeams.csv").set_index("TeamID")["TeamName"]
+    seeds = {t: s[1:3] for s, t in bracket.seed_to_team.items()}
+
+    rng = np.random.default_rng(args.seed)
+    search_w, search = simulation_set(field, q, points, rng)
+    test_w, test = simulation_set(field, q, points, rng)
+    stress = {k: simulation_set(tempered(field, k), q, points, rng) for k in STRESS}
+    cands = candidates(field, search_w)
+    cand_brackets = np.stack([field.fill(f) for f in cands])
+    cand_scores = scores(cand_brackets, search_w, points)
+    print(f"{args.season}: {len(cands)} candidates; pool sizes {SIZES}; {N_SIMS} tournaments per set", flush=True)
+
+    truth = actual_bracket(field, results)
+    if truth is not None:
+        real_opp = scores(sample_brackets(field, q, N_OPPONENTS, rng), truth[None], points)[0]
+
+    chalk = field.fill()
+    rows = []
+    for n in SIZES:
+        chosen = {"chalk": chalk}
+        for goal in GOALS:
+            judge_s = lambda s: search[n].metrics(s)[goal]
+            i = int(np.argmax([judge_s(cand_scores[:, k]) for k in range(len(cands))]))
+            _, best, _ = improve(field, cands[i], lambda b: judge_s(scores(b, search_w, points)))
+            chosen[f"best {goal}"] = best
+        for tag, b in chosen.items():
+            m = test[n].metrics(scores(b, test_w, points))
+            row = {"pool": n, "bracket": tag, **{k: round(v, 4) for k, v in m.items()},
+                   "exp pts": round(float(scores(b, test_w, points).mean()), 1)}
+            for k, (w, pools) in stress.items():
+                row[f"top1 if x{k}"] = round(pools[n].metrics(scores(b, w, points))["top1"], 4)
+            if truth is not None:
+                real = int(scores(b, truth[None], points)[0])
+                row["real pts"] = real
+                row["real beaten"] = round(float((real_opp < real).mean() + (real_opp == real).mean() / 2), 3)
+            rows.append(row)
+            if n == SIZES[0] or tag != "chalk":
+                print(f"  pool {n:3d} {tag:12s} {describe(field, b, names, seeds)}", flush=True)
+    print(pd.DataFrame(rows).to_string(index=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
