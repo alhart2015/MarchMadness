@@ -22,6 +22,7 @@ import pandas as pd
 
 from src.experiments.run_pretrain import FORWARD_START, SEED_SETS, _v5_forward, blend, report
 from src.experiments.run_sequence import SEED_PAIRS, folds, loss
+from src.experiments.saved import held_out
 from src.features.asof import feature_names
 from src.features.roster import roster_names
 from src.features.stage1 import build_stage1_features
@@ -50,18 +51,6 @@ def half(p, q):
     return 1 / (1 + np.exp(-(logit(p) + logit(q)) / 2))
 
 
-def held_out(season, fit):
-    p = np.zeros(len(season))
-    for te in folds(season):
-        p[te] = fit(te)
-    return p
-
-
-def od_held_out(arr, seeds):
-    return held_out(arr["season"], lambda te: fit_od(arr, ~te, seeds, CONFIG).margin(
-        arr["w"][te], arr["l"][te], arr["site"][te])[1])
-
-
 def show(tag, p, base, arr):
     season, d = arr["season"], loss(p) - loss(base)
     judged, late = ~folds(season)[0], arr["day"] >= 100
@@ -76,9 +65,9 @@ def gate(setups):
     arr0 = setups["v7"][0]
     for seeds in SEED_PAIRS:
         print(f"== seeds {seeds}", flush=True)
-        od = {k: od_held_out(setups[k][0], seeds) for k in ("v7", "rosters")}
-        seq = {k: held_out(arr["season"], lambda te: fit_sequence(arr, ~te, seeds, SEQ_CONFIG).win_prob(
-            np.flatnonzero(te), arr["site"])) for k, (arr, _) in setups.items()}
+        parts = folds(arr0["season"])
+        od = {k: held_out("od", setups[k][0], parts, seeds, CONFIG) for k in ("v7", "rosters")}
+        seq = {k: held_out("seq", arr, parts, seeds, SEQ_CONFIG) for k, (arr, _) in setups.items()}
         pair = {k: half(od["v7" if k == "v7" else "rosters"], s) for k, s in seq.items()}
         print(f"v7 pair LL {loss(pair['v7'])[~folds(arr0['season'])[0]].mean():.5f}")
         show("offense/defense network", od["rosters"], od["v7"], arr0)
@@ -91,10 +80,11 @@ def gate(setups):
 def parts(setups):
     """The offense/defense network with some roster columns blanked."""
     names = feature_names() + roster_names()
+    season_folds = folds(setups["v7"][0]["season"])
     last = [c for c in roster_names() if c not in THIS_SEASON + ["r_known"]]
     for seeds in SEED_PAIRS:
         print(f"== seeds {seeds}", flush=True)
-        base = od_held_out(setups["v7"][0], seeds)
+        base = held_out("od", setups["v7"][0], season_folds, seeds, CONFIG)
         for tag, drop in {"all": [], "no transfer columns": TRANSFERS, "only last season": THIS_SEASON,
                           "only this season": last,
                           "only absences": last + ["r_star", "r_depth", "r_shift"]}.items():
@@ -103,7 +93,7 @@ def parts(setups):
             for side in ("w", "l"):
                 arr[side] = arr[side].copy()
                 arr[side][:, at] = 0.0
-            show(tag, od_held_out(arr, seeds), base, arr)
+            show(tag, held_out("od", arr, season_folds, seeds, CONFIG), base, arr)
 
 
 def compare(v5, od, seq, results):

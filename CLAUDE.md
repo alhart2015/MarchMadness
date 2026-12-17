@@ -157,6 +157,12 @@ and nothing can regenerate them (#45 replaces it).
   regular seasons (`run_sequence gate`: 0.0003 log loss and 2 standard errors
   on both seed pairs, set in advance), with tournaments a check for harm.
   Raise extreme costs, such as training time, with the user.
+- **Order of work for a model change** (user, 2026-12-16): gate; open the PR
+  and code-review it; only then the final build, once. LOSO from that build is
+  the routine tournament check. Run forward-only only for a change that could
+  leak future information. Train one thing at a time on the GPU, and compare
+  through `src.experiments.saved.held_out`, which reuses predictions already
+  made with the same data, code, settings, seeds and folds.
 
 ## Tests
 
