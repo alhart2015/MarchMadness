@@ -10,6 +10,15 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-17 -- Tournament XGB, leave-one-season-out against past-only
+
+XGB trained only on earlier seasons scores 0.0028 worse per tournament (se
+0.0020, 2013-2026, both seed sets) than the scorecard's leave-one-season-out.
+Version comparisons stand; as a forecast estimate the scorecard is slightly
+optimistic, and v8 is level with Vegas rather than ahead. A change to the
+tournament members' season weighting must be judged past-only.
+`docs/notes/2026-12-17-xgb-past-only.md`.
+
 ## Done 2026-12-17 -- Past-only gate; v9 withdrawn, production back to v8
 
 The regular-season gate trained on later seasons too. Re-run with each season
