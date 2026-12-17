@@ -10,7 +10,17 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
-## Done 2026-12-16 -- v9: a spread for each game (#69 idea 6)
+## Done 2026-12-17 -- Past-only gate; v9 withdrawn, production back to v8
+
+The regular-season gate trained on later seasons too. Re-run with each season
+2013-2026 predicted by networks trained on earlier seasons only: v7 (-0.0009,
+13-14 of 14 seasons better) and v8 (-0.0016, 14 of 14) hold; v9 does not
+(-0.00001 / +0.00009, se 0.00025; worse since 2021). Counting recent seasons
+more (half-life 3 seasons) also failed it: -0.00002 / +0.00002. The past-only
+test (`src.experiments.gate`) is now the standard gate.
+`docs/notes/2026-12-17-past-only-gate.md`.
+
+## Done 2026-12-16 -- v9: a spread for each game (#69 idea 6) -- WITHDRAWN 2026-12-17
 
 Both regular-season networks learn how uncertain each game is from who won,
 instead of one constant. Held-out regular seasons: -0.0012 log loss (se

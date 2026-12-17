@@ -1,6 +1,9 @@
 # A spread for each game, learned from who won (#69 idea 6, 2026-12-16)
 
-**Adopted as v9.** The two regular-season networks turned an expected margin
+**Adopted as v9, withdrawn 2026-12-17**: the gain is not there for networks
+trained on earlier seasons only (`2026-12-17-past-only-gate.md`).
+
+The two regular-season networks turned an expected margin
 into a win probability with one constant, the spread of final margins. They now
 learn the scale per game, from who won. Held-out regular seasons: -0.0012 log
 loss for the pair (se 0.0003), -0.0022 from day 100 on, on both seed pairs.
