@@ -39,12 +39,12 @@ def _code_id(paths=None) -> str:
 CODE_ID = _code_id()
 
 
-def _od(arr, test, seeds, cfg):
-    return fit_od(arr, ~test, seeds, cfg).margin(arr["w"][test], arr["l"][test], arr["site"][test])[1]
+def _od(arr, train, test, seeds, cfg):
+    return fit_od(arr, train, seeds, cfg).margin(arr["w"][test], arr["l"][test], arr["site"][test])[1]
 
 
-def _seq(arr, test, seeds, cfg):
-    return fit_sequence(arr, ~test, seeds, cfg).win_prob(np.flatnonzero(test), arr["site"])
+def _seq(arr, train, test, seeds, cfg):
+    return fit_sequence(arr, train, seeds, cfg).win_prob(np.flatnonzero(test), arr["site"])
 
 
 FITS = {"od": _od, "seq": _seq}
@@ -71,27 +71,33 @@ def _common(arr: dict) -> "hashlib.blake2b":
     return h
 
 
-def _key(common, kind: str, test, seeds, cfg) -> str:
+def _key(common, kind: str, train, test, seeds, cfg) -> str:
     h = common.copy()
     h.update(f"{kind} {[int(s) for s in seeds]} {cfg!r}".encode())
+    _update(h, "train", train)
     _update(h, "test", test)
     return h.hexdigest()
 
 
-def held_out(kind: str, arr: dict, tests, seeds, cfg, cache: Path | None = None) -> np.ndarray:
+def held_out(kind: str, arr: dict, tests, seeds, cfg, cache: Path | None = None, trains=None) -> np.ndarray:
     """P(the winner wins) for every game, each fold (a mask in `tests`)
-    predicted by a FITS[kind] network trained on the other games."""
+    predicted by a FITS[kind] network trained on the other games, or, given
+    `trains`, on that mask; then games in no fold are NaN."""
     cache = cache or CACHE
-    if not (np.sum(tests, axis=0) == 1).all():
+    times = np.sum(tests, axis=0)
+    if (times > 1).any() or (trains is None and (times == 0).any()):
         raise ValueError("every game must be in exactly one fold")
-    p, common, reused = np.zeros(len(arr["season"])), _common(arr), 0
-    for test in tests:
-        path = cache / f"{kind}_{_key(common, kind, test, seeds, cfg)}.npy"
+    trains = [~test for test in tests] if trains is None else trains
+    if any((train & test).any() for train, test in zip(trains, tests, strict=True)):
+        raise ValueError("a fold is tested on games it trained on")
+    p, common, reused = np.full(len(arr["season"]), np.nan), _common(arr), 0
+    for train, test in zip(trains, tests):
+        path = cache / f"{kind}_{_key(common, kind, train, test, seeds, cfg)}.npy"
         if path.exists():
             p[test] = np.load(path)
             reused += 1
             continue
-        p[test] = FITS[kind](arr, test, seeds, cfg)
+        p[test] = FITS[kind](arr, train, test, seeds, cfg)
         cache.mkdir(parents=True, exist_ok=True)
         part = path.with_suffix(".part")
         with open(part, "wb") as f:  # an interrupted run leaves no half file

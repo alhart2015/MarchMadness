@@ -46,6 +46,7 @@ class ODConfig:
     epochs: int = 12
     late_half_life: float | None = None  # days before Selection Sunday at which a game counts half
     neutral_weight: float = 1.0          # weight of a neutral-site game
+    season_half_life: float | None = None  # seasons before the last one trained on at which a game counts half
     spread: str | None = None  # each game's own spread, learned from its "margin" or from who "win"s
     win_weight: float = 1.0    # weight of the win loss when spread="win"
 
@@ -111,12 +112,16 @@ def score_loss(net: ODNet, cfg: ODConfig, m, pa, pb, log_s, won, lost):
     return loss
 
 
-def game_weights(arr: dict, cfg: ODConfig) -> np.ndarray:
-    """Training weight of each game: more for late and neutral-site games,
-    which are more like a tournament, if cfg says so."""
-    w = np.where(arr["site"] == 0, cfg.neutral_weight, 1.0)
+def game_weights(arr: dict, idx, cfg: ODConfig) -> np.ndarray:
+    """Weights of the training games idx: more for late and neutral-site
+    games, which are more like a tournament, and for recent seasons, if cfg
+    says so."""
+    w = np.where(arr["site"][idx] == 0, cfg.neutral_weight, 1.0)
     if cfg.late_half_life is not None:
-        w = w * 0.5 ** ((TOURNEY_VIEW_DAY - arr["day"]) / cfg.late_half_life)
+        w = w * 0.5 ** ((TOURNEY_VIEW_DAY - arr["day"][idx]) / cfg.late_half_life)
+    if cfg.season_half_life is not None:
+        season = arr["season"][idx]
+        w = w * 0.5 ** ((season.max() - season) / cfg.season_half_life)
     return w
 
 
@@ -222,7 +227,7 @@ def fit_od(arr: dict, mask, seeds, cfg: ODConfig = ODConfig(), device=None,
     site, ws, ls = t(arr["site"][idx]), t(arr["ws"][idx]), t(arr["ls"][idx])
     line = t(np.nan_to_num(arr["line"][idx]))
     has = t(~np.isnan(arr["line"][idx]))
-    gw = t(game_weights(arr, cfg)[idx])
+    gw = t(game_weights(arr, idx, cfg))
     nets = []
     for seed in seeds:
         torch.manual_seed(seed)

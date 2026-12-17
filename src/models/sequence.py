@@ -250,7 +250,7 @@ def fit_sequence(arr: dict, mask, seeds, cfg: SeqConfig = SeqConfig(), device=No
     f = lambda k: torch.tensor(np.nan_to_num(arr[k][idx]), dtype=torch.float32, device=dev)
     rows, site, ws, ls, line = torch.tensor(idx, device=dev), f("site"), f("ws"), f("ls"), f("line")
     has = torch.tensor(~np.isnan(arr["line"][idx]), dtype=torch.float32, device=dev)
-    gw = game_weights(arr, cfg)[idx]
+    gw = game_weights(arr, idx, cfg)
     gw = None if (gw == 1).all() else torch.tensor(gw, dtype=torch.float32, device=dev)
     nets = []
     for seed in seeds:
