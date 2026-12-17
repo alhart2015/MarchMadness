@@ -26,8 +26,8 @@ from src.features import roster
 from src.features.asof import STATS, TOURNEY_VIEW_DAY, _sides, feature_names
 from src.models.mlp import default_device
 from src.models.pretrain import (CONFIG, ODConfig, ODNet, PretrainedMember, _nll, field_pairs, fit_od,
-                                 fit_scaler, game_arrays, hide_rosters, input_names, load_training_games, od_pairs,
-                                 some_rows, tourney_view)
+                                 fit_scaler, game_arrays, game_weights, hide_rosters, input_names, load_training_games, od_pairs,
+                                 score_loss, some_rows, tourney_view)
 
 MAX_HISTORY = 40
 KEEP = ["prior_off", "prior_def", "rest", "games"]  # own inputs when ratings=False
@@ -225,8 +225,8 @@ class FittedSeq:
             a_in, b_in = (self.inputs(torch.tensor(x[part], device=self.device)) for x in (a, b))
             ps = []
             for net in self.nets:
-                pa, pb = net(a_in, b_in, s)
-                ps.append(torch.special.ndtr((pa - pb) / net.log_s_margin.exp()))
+                pa, pb, log_s = net.outcome(a_in, b_in, s)
+                ps.append(torch.special.ndtr((pa - pb) / log_s.exp()))
             out.append(torch.stack(ps).mean(0).cpu().numpy())
         return np.concatenate(out).astype(float)
 
@@ -249,6 +249,8 @@ def fit_sequence(arr: dict, mask, seeds, cfg: SeqConfig = SeqConfig(), device=No
     f = lambda k: torch.tensor(np.nan_to_num(arr[k][idx]), dtype=torch.float32, device=dev)
     rows, site, ws, ls, line = torch.tensor(idx, device=dev), f("site"), f("ws"), f("ls"), f("line")
     has = torch.tensor(~np.isnan(arr["line"][idx]), dtype=torch.float32, device=dev)
+    gw = game_weights(arr, cfg)[idx]
+    gw = None if (gw == 1).all() else torch.tensor(gw, dtype=torch.float32, device=dev)
     nets = []
     for seed in seeds:
         torch.manual_seed(seed)
@@ -259,11 +261,11 @@ def fit_sequence(arr: dict, mask, seeds, cfg: SeqConfig = SeqConfig(), device=No
         for ep in range(1, cfg.epochs + 1):
             net.train()
             for b in torch.randperm(len(idx), device=dev).split(cfg.batch):
-                pa, pb = net(inputs(rows[b], True), inputs(rows[b] + n, True), site[b])
+                pa, pb, log_s = net.outcome(inputs(rows[b], True), inputs(rows[b] + n, True), site[b])
                 m = pa - pb
-                loss = cfg.score_weight * (_nll(ws[b] - ls[b] - m, net.log_s_margin)
-                                           + _nll(ws[b] + ls[b] - pa - pb, net.log_s_total))
-                loss = (loss + cfg.line_weight * has[b] * _nll(line[b] - m, net.log_s_line)).mean()
+                loss = score_loss(net, cfg, m, pa, pb, log_s, ws[b], ls[b])
+                loss = loss + cfg.line_weight * has[b] * _nll(line[b] - m, net.log_s_line)
+                loss = loss.mean() if gw is None else (gw[b] * loss).sum() / gw[b].sum()
                 opt.zero_grad()
                 loss.backward()
                 nn.utils.clip_grad_norm_(net.parameters(), 5.0)
