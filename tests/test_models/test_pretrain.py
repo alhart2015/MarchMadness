@@ -159,9 +159,13 @@ def test_production_blend_holds_both_networks():
 
 
 def test_game_weights_favor_late_and_neutral_games():
-    arr = {"site": np.array([1, 0, -1, 0]), "day": np.array([134, 134, 104, 104])}
-    np.testing.assert_array_equal(game_weights(arr, ODConfig()), 1)
-    np.testing.assert_allclose(game_weights(arr, ODConfig(late_half_life=30, neutral_weight=2)), [1, 2, 0.5, 1])
+    arr = {"site": np.array([1, 0, -1, 0]), "day": np.array([134, 134, 104, 104]),
+           "season": np.array([2030, 2028, 2030, 2031])}
+    every = np.arange(4)
+    np.testing.assert_array_equal(game_weights(arr, every, ODConfig()), 1)
+    np.testing.assert_allclose(game_weights(arr, every, ODConfig(late_half_life=30, neutral_weight=2)), [1, 2, 0.5, 1])
+    # counted from the last season trained on, not the last in the data
+    np.testing.assert_allclose(game_weights(arr, every[:3], ODConfig(season_half_life=2)), [1, 0.5, 1])
 
 
 @pytest.mark.parametrize("spread", ["margin", "win"])

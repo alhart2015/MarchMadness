@@ -2,6 +2,9 @@
 
 Evidence: `docs/notes/2026-12-16-game-spread.md`.
 
+**Withdrawn 2026-12-17**: no gain for networks trained on earlier seasons only
+(`docs/notes/2026-12-17-past-only-gate.md`). Production is v8 again.
+
 - Both regular-season networks: P(A wins) = Phi(margin / s), where log s is a
   constant plus 0.5 tanh(h(A) + h(B) + c x (expected total - average)). h is a
   linear map of the team's offense and defense embeddings. All start at zero.

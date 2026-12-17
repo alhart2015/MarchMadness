@@ -22,17 +22,17 @@ def run(monkeypatch, tmp_path):
     """held_out with a fake network, returning (predictions, folds trained)."""
     calls = []
 
-    def fit(arr, test, seeds, cfg):
+    def fit(arr, train, test, seeds, cfg):
         calls.append(test)
         return arr["w"][test, 0] / 100 + seeds[0]
     monkeypatch.setitem(saved.FITS, "od", fit)
     monkeypatch.setitem(saved.FITS, "seq", fit)
 
-    def go(arr=None, kind="od", seeds=(1, 2), cfg=CFG, tests=None):
+    def go(arr=None, kind="od", seeds=(1, 2), cfg=CFG, tests=None, trains=None):
         calls.clear()
         arr = arr or _arr()
         tests = tests or [arr["season"] == 2030, arr["season"] == 2031]
-        return saved.held_out(kind, arr, tests, seeds, cfg, cache=tmp_path), len(calls)
+        return saved.held_out(kind, arr, tests, seeds, cfg, cache=tmp_path, trains=trains), len(calls)
     return go
 
 
@@ -89,3 +89,13 @@ def test_editing_files_during_a_run_does_not_relabel_its_predictions(run, monkey
 def test_a_game_in_no_fold_raises(run):
     with pytest.raises(ValueError, match="exactly one fold"):
         run(tests=[np.arange(10) < 3])
+
+
+def test_forward_folds_train_on_their_own_mask(run):
+    first = np.arange(10) < 5
+    p, trained = run(tests=[~first], trains=[first])
+    assert trained == 1 and np.isnan(p[first]).all() and not np.isnan(p[~first]).any()
+    assert run(tests=[~first], trains=[np.arange(10) < 4])[1] == 1  # other training games
+    assert run(tests=[~first], trains=[first])[1] == 0
+    with pytest.raises(ValueError, match="trained on"):
+        run(tests=[~first], trains=[np.arange(10) < 6])

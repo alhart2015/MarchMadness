@@ -50,7 +50,8 @@ class SeqConfig(ODConfig):
 # rosters (docs/notes/2026-12-16-player-rosters.md). Rosters are hidden in some
 # training games so that seasons without player data (2003-2005) stay familiar.
 V8_SEQ_CONFIG = SeqConfig(epochs=20, ratings=False, roster_dropout=0.25)
-SEQ_CONFIG = replace(V8_SEQ_CONFIG, spread="win")  # v9: docs/notes/2026-12-16-game-spread.md
+V9_SEQ_CONFIG = replace(V8_SEQ_CONFIG, spread="win")  # withdrawn: docs/notes/2026-12-17-past-only-gate.md
+SEQ_CONFIG = V8_SEQ_CONFIG
 
 
 def side_tokens(g: pd.DataFrame) -> np.ndarray:
@@ -250,7 +251,7 @@ def fit_sequence(arr: dict, mask, seeds, cfg: SeqConfig = SeqConfig(), device=No
     f = lambda k: torch.tensor(np.nan_to_num(arr[k][idx]), dtype=torch.float32, device=dev)
     rows, site, ws, ls, line = torch.tensor(idx, device=dev), f("site"), f("ws"), f("ls"), f("line")
     has = torch.tensor(~np.isnan(arr["line"][idx]), dtype=torch.float32, device=dev)
-    gw = game_weights(arr, cfg)[idx]
+    gw = game_weights(arr, idx, cfg)
     gw = None if (gw == 1).all() else torch.tensor(gw, dtype=torch.float32, device=dev)
     nets = []
     for seed in seeds:

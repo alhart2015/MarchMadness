@@ -75,7 +75,7 @@ def tune(arr):
 
     def predict(kind, cfg):
         p = np.full(len(te), 0.5)
-        p[te] = FITS[kind](arr, te, SEED_PAIRS[0], cfg)
+        p[te] = FITS[kind](arr, ~te, te, SEED_PAIRS[0], cfg)
         return p
     compare(TUNE, predict, arr, te)
 

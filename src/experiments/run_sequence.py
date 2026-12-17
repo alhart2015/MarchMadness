@@ -110,7 +110,7 @@ def compare(v5, od, seq, results):
 
 
 def loso(arr, view, fs, results):
-    params = load_params_by_season(Path("output/stage1_v9_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v8_loso_params_by_season.json").read_text())
     every = np.ones(len(arr["season"]), bool)
     for name, seeds in SEED_SETS.items():
         print(f"== LOSO, seed set {name}", flush=True)
