@@ -50,7 +50,8 @@ class SeqConfig(ODConfig):
 # rosters (docs/notes/2026-12-16-player-rosters.md). Rosters are hidden in some
 # training games so that seasons without player data (2003-2005) stay familiar.
 V8_SEQ_CONFIG = SeqConfig(epochs=20, ratings=False, roster_dropout=0.25)
-SEQ_CONFIG = replace(V8_SEQ_CONFIG, spread="win")  # v9: docs/notes/2026-12-16-game-spread.md
+V9_SEQ_CONFIG = replace(V8_SEQ_CONFIG, spread="win")  # withdrawn: docs/notes/2026-12-17-past-only-gate.md
+SEQ_CONFIG = V8_SEQ_CONFIG
 
 
 def side_tokens(g: pd.DataFrame) -> np.ndarray:

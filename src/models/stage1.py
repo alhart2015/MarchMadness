@@ -1,4 +1,4 @@
-"""The production stage-1 model ("v9"): a fixed logit blend (WEIGHTS) of
+"""The production stage-1 model ("v8"): a fixed logit blend (WEIGHTS) of
   - Stage1XGB: XGBoost, tuned per holdout, Platt-calibrated, seed-averaged;
   - MarginMLP (src/models/mlp.py): an antisymmetric MLP on point margin;
   - PretrainedMember (src/models/pretrain.py): an offense/defense network

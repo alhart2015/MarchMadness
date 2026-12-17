@@ -1,4 +1,4 @@
-"""Build the canonical stage-1 (v9) LOSO pairwise frame.
+"""Build the canonical stage-1 (v8) LOSO pairwise frame.
 
 Leave-one-season-out of the production model
 (src.models.stage1.production_model): inside each holdout, the XGB
@@ -27,8 +27,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--seeds", default=",".join(map(str, STAGE1_SEEDS)))
     parser.add_argument("--tune-trials", type=int, default=TUNE_TRIALS)
-    parser.add_argument("--out", default="output/stage1_v9_pairwise.csv")
-    parser.add_argument("--params-out", default="output/stage1_v9_params_by_season.json")
+    parser.add_argument("--out", default="output/pairwise_v8.csv")
+    parser.add_argument("--params-out", default="output/v8_loso_params_by_season.json")
     parser.add_argument("--jobs", type=int, default=None,
                         help="parallel holdout processes (default: one per holdout, "
                              "2 cores each); 1 = serial")
