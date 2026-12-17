@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from src.experiments.run_pretrain import FORWARD_START, SEED_SETS, _v5_forward, blend, report
+from src.experiments.saved import held_out
 from src.features.asof import build, load_games
 from src.features.stage1 import build_stage1_features
 from src.ingest.raw import load_tourney_results
@@ -78,15 +79,8 @@ def gate(arr):
     parts, season = folds(arr["season"]), arr["season"]
     judged, late = ~parts[0], arr["day"] >= 100
 
-    def held_out(fit):
-        p = np.zeros(len(season))
-        for te in parts:
-            p[te] = fit(te)
-        return p
-
     for seeds in SEED_PAIRS:
-        base_p = held_out(lambda te: fit_od(arr, ~te, seeds, CONFIG).margin(
-            arr["w"][te], arr["l"][te], arr["site"][te])[1])
+        base_p = held_out("od", arr, parts, seeds, CONFIG)
         base = loss(base_p)
         print(f"== seeds {seeds}: v6 network LL {base[judged].mean():.5f}, all folds {base.mean():.5f}", flush=True)
 
@@ -98,11 +92,10 @@ def gate(arr):
                   f"| all folds {d.mean():+.5f}", flush=True)
 
         logit = lambda p: np.log(np.clip(p, 1e-6, 1 - 1e-6) / (1 - np.clip(p, 1e-6, 1 - 1e-6)))
-        more = held_out(lambda te: fit_od(arr, ~te, [s + 10 for s in seeds], CONFIG).margin(
-            arr["w"][te], arr["l"][te], arr["site"][te])[1])
+        more = held_out("od", arr, parts, [s + 10 for s in seeds], CONFIG)
         show("v6 network, four seeds", (base_p + more) / 2)
         for tag, cfg in SETUPS.items():
-            p = held_out(lambda te: fit_sequence(arr, ~te, seeds, cfg).win_prob(np.flatnonzero(te), arr["site"]))
+            p = held_out("seq", arr, parts, seeds, cfg)
             show(tag, p)
             show("  half with v6 network", 1 / (1 + np.exp(-(logit(p) + logit(base_p)) / 2)))
 
