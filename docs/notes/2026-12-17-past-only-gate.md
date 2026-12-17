@@ -48,7 +48,9 @@ they add information, not confidence.
   are back; the stage1_v9 files are deleted (git history has them).
 - Gate: `src.experiments.gate.compare`, same rule as before (0.0003 log loss
   and 2 se across seasons, both seed pairs), on the 11 seasons outside
-  2014, 2018, 2022. A change that moves confidence must pass it like any other.
+  2014, 2018, 2022, plus one more: no worse on average from 2021 on, so a
+  change cannot pass on older seasons while hurting the current era. v8
+  against v7 meets it (-0.0012); v9 against v8 would not (+0.0006). A change that moves confidence must pass it like any other.
 - Open: v6 to v8 are all underconfident late in the season when trained on the
   past (+1.1 to +1.2 points; +0.4 to +0.5 since 2021). A correction learned
   from earlier seasons only might help; v9 shows it must be judged past-only.

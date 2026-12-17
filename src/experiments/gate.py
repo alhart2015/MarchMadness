@@ -8,8 +8,9 @@ seasons, as a forecast is. The interleaved season folds that gated v7 to v9
 (run_sequence.folds) also train on later seasons: v9 passed them and failed
 this (docs/notes/2026-12-17-past-only-gate.md). Choose settings on TUNED_ON;
 judge on the other seasons. Rule: there the candidate's pair must beat
-production's by MIN_GAIN log loss and 2 standard errors (across seasons), on
-both seed pairs. Tournaments stay a check for harm.
+production's by MIN_GAIN log loss and 2 standard errors (across seasons), and
+must not be worse on average from RECENT on (the transfer-portal and NIL era),
+on both seed pairs. Tournaments stay a check for harm.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ FIRST = 2013  # ten earlier seasons to train on
 TUNED_ON = (2014, 2018, 2022)
 SEED_PAIRS = ((42, 43), (47, 48))
 MIN_GAIN = 0.0003
+RECENT = 2021  # judged seasons from here on must not get worse on average (user, 2026-12-17)
 
 
 def loss(p):
@@ -53,12 +55,15 @@ def pair(arr, seasons, seeds, od_cfg, seq_cfg) -> dict:
 
 def verdict(p, base, arr, seasons) -> tuple[float, float, bool]:
     """Change in log loss over the seasons' games, its standard error across
-    seasons, and whether it clears the rule."""
+    seasons, and whether it clears the rule: better by MIN_GAIN and 2 se, and
+    not worse over the seasons from RECENT on."""
     m = np.isin(arr["season"], seasons)
     d = (loss(p) - loss(base))[m]
     by = pd.Series(d).groupby(arr["season"][m]).mean()
     se = float(by.std() / len(by) ** .5)
-    return float(d.mean()), se, bool(d.mean() <= -MIN_GAIN and -d.mean() >= 2 * se)
+    recent = arr["season"][m] >= RECENT
+    holds = not recent.any() or d[recent].mean() <= 0
+    return float(d.mean()), se, bool(d.mean() <= -MIN_GAIN and -d.mean() >= 2 * se and holds)
 
 
 def show(tag, p, base, arr, m):

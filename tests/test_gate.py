@@ -41,6 +41,16 @@ def test_verdict_passes_a_steady_gain_and_fails_a_small_or_noisy_one():
     assert d < -gate.MIN_GAIN and -d < 2 * se and not ok
 
 
+def test_verdict_fails_a_gain_that_hurts_recent_seasons():
+    arr = _arr(n_seasons=12)  # 2013-2024
+    seasons = list(np.unique(arr["season"]))
+    base = np.full(len(arr["season"]), 0.6)
+    p = np.where(arr["season"] < gate.RECENT, 0.63, 0.598)
+    d, se, ok = gate.verdict(p, base, arr, seasons)
+    assert d < -gate.MIN_GAIN and -d >= 2 * se and not ok
+    assert gate.verdict(p, base, arr, [s for s in seasons if s < gate.RECENT])[2]
+
+
 def test_half_is_symmetric_and_keeps_agreement():
     p, q = np.array([0.2, 0.7, 0.5]), np.array([0.4, 0.7, 0.9])
     assert np.allclose(gate.half(p, q), gate.half(q, p))

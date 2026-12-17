@@ -158,7 +158,8 @@ and nothing can regenerate them (#45 replaces it).
   Effects too small for tournament games to show are judged on held-out
   regular seasons, **past-only** (`src.experiments.gate`, user 2026-12-17):
   each season from 2013 predicted by networks trained on earlier seasons only;
-  0.0003 log loss and 2 standard errors on both seed pairs, set in advance;
+  0.0003 log loss and 2 standard errors, and no worse on average from 2021
+  on (the portal/NIL era), on both seed pairs, set in advance;
   tournaments a check for harm. Folds that also train on later seasons are not
   a gate: v9 passed them and failed this (`docs/notes/2026-12-17-past-only-gate.md`).
   Raise extreme costs, such as training time, with the user.

@@ -6,7 +6,8 @@ Evidence: `docs/notes/2026-12-17-past-only-gate.md`.
   Each season from 2013 is predicted by networks trained on earlier seasons
   only (`saved.held_out(..., trains=...)`). Tune on 2014, 2018, 2022; judge on
   the rest. Pass: 0.0003 log loss and 2 standard errors across seasons better
-  than production's pair, on seed pairs (42, 43) and (47, 48).
+  than production's pair, and not worse on average over the judged seasons
+  from 2021 on, on seed pairs (42, 43) and (47, 48).
 - Production returns to v8: `pretrain.CONFIG = V8_CONFIG`,
   `sequence.SEQ_CONFIG = V8_SEQ_CONFIG`. `V9_CONFIG` and `V9_SEQ_CONFIG` keep
   the withdrawn settings for the record.
