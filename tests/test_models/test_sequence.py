@@ -4,8 +4,11 @@ import pandas as pd
 import pytest
 import torch
 
-from src.features.asof import SYSTEMS, build
-from src.models.sequence import SeqConfig, SeqNet, all_sides, fit_sequence, histories, sequence_arrays, side_tokens
+from src.features import roster
+from src.features.asof import SYSTEMS, TOURNEY_VIEW_DAY, build
+from src.models.sequence import (KEEP, Inputs, SeqConfig, SeqNet, all_sides, fit_sequence, histories,
+                                 sequence_arrays, side_tokens)
+from tests.test_features.test_roster import player_games
 
 SMALL = dict(hidden=16, width=16, heads=2, layers=1, epochs=2, batch=64, dropout=0.0, game_dropout=0.0)
 
@@ -33,10 +36,13 @@ def games():
     return _games()
 
 
-def _arrays(g):
+def _arrays(g, players=None):
     ranks = pd.DataFrame({"Season": [0], "RankingDayNum": [0], "SystemName": [SYSTEMS[0]],
                           "TeamID": [1], "OrdinalRank": [1]})
-    return sequence_arrays(g, build(g, ranks))
+    ratings = build(g, ranks)
+    if players is not None:
+        ratings = pd.concat([ratings, roster.build(players, ratings, TOURNEY_VIEW_DAY)], axis=1)
+    return sequence_arrays(g, ratings, players)
 
 
 def test_histories_hold_the_teams_own_strictly_earlier_games(games):
@@ -57,8 +63,8 @@ def test_tokens_are_signed_from_each_teams_side(games):
     np.testing.assert_array_equal(t[:n, :6], t[n:, 6:12])
 
 
-@pytest.mark.parametrize("ratings", [True, False])
-def test_predictions_ignore_the_games_own_result_and_everything_later(games, ratings):
+@pytest.mark.parametrize("ratings, with_players", [(True, False), (False, False), (False, True)])
+def test_predictions_ignore_the_games_own_result_and_everything_later(games, ratings, with_players):
     """Change every score, box score and line from day 8 of 2031 on: no
     prediction up to and including that day may move."""
     later = (games.Season == 2031) & (games.DayNum >= 8)
@@ -66,7 +72,13 @@ def test_predictions_ignore_the_games_own_result_and_everything_later(games, rat
     num = [c for c in games if c[0] in "WL" and not c.endswith("TeamID")] + ["line"]
     changed[num] = changed[num].astype(float)
     changed.loc[later, num] = changed.loc[later, num] * 1.3 + 2
-    a, b = _arrays(games), _arrays(changed)
+    pa = pb = None
+    if with_players:
+        pa, pb = player_games(games), player_games(games)
+        late = (pb.Season == 2031) & (pb.DayNum >= 8)
+        pb.loc[late, "PlayerID"] += 1  # other players, other minutes
+        pb.loc[late, ["Min", "Pts"]] = pb.loc[late, ["Min", "Pts"]].to_numpy()[::-1]
+    a, b = _arrays(games, pa), _arrays(changed, pb)
     train = ~later.to_numpy()
     cfg = SeqConfig(ratings=ratings, **SMALL)
     pa, pb = (fit_sequence(x, train, [0], cfg, device="cpu").win_prob(np.arange(len(games)), x["site"])
@@ -103,3 +115,25 @@ def test_scores_are_not_rounded_by_mixed_precision(training):
     assert scores.dtype == torch.float32
     assert (scores * 8 != (scores * 8).round()).float().mean() > 0.9
     np.testing.assert_allclose(scores, exact, atol=0.1 if training else 0)
+
+
+def test_hidden_rosters_hide_the_lineups_too(games):
+    """A training input with its roster hidden equals a team without any."""
+    players = player_games(games)
+    arr, none = _arrays(games, players), _arrays(games, players[:0])
+    idx, side = np.arange(len(games)), torch.arange(len(games), 2 * len(games))
+    cfg = SeqConfig(ratings=False, roster_dropout=1.0, **SMALL)
+    inputs = Inputs(arr, idx, cfg, "cpu")
+    own, tokens, _ = inputs(side, training=True)
+    _, seen, _ = inputs(side)
+    blank = Inputs(none, idx, cfg, "cpu")(side)[1]
+    np.testing.assert_allclose(tokens[..., -3:], blank[..., -3:])
+    assert (seen[..., -3] == 1).any() and (tokens[..., -3:] == 0).all()
+    assert (own[:, len(KEEP):] == own[:1, len(KEEP):]).all()
+
+
+def test_inputs_are_finite_when_training_predates_the_player_data(games):
+    players = player_games(games)
+    arr = _arrays(games, players[players.Season == 2031])
+    inputs = Inputs(arr, np.flatnonzero(games.Season == 2030), SeqConfig(ratings=False, **SMALL), "cpu")
+    assert all(torch.isfinite(x.float()).all() for x in inputs(torch.arange(2 * len(games))))

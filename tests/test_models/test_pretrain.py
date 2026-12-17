@@ -9,11 +9,13 @@ import torch
 from src.experiments.run_pretrain import blend
 from src.features.asof import SYSTEMS, feature_names
 from src.models.loso import run_loso
-from src.models.pretrain import ODConfig, PretrainedMember, fit_od, game_arrays
+from src.features.roster import roster_names
+from src.models.pretrain import ODConfig, PretrainedMember, fit_od, fit_scaler, game_arrays, hide_rosters
 from src.models.sequence import SeqConfig, pretrained_members
 from src.models.stage1 import Stage1Blend, production_model
 from src.predict_season import forecast_pairwise
 from tests.test_features.test_asof import RANKS, _games
+from tests.test_features.test_roster import player_games
 from tests.test_models.test_loso import SEASONS, TEAMS, SpyModel, _feature_set
 
 CPU = torch.device("cpu")
@@ -54,6 +56,20 @@ def test_towers_recover_offense_and_defense(fitted):
     off, dfn = fitted.strengths(x)
     assert np.corrcoef(off, x[:, feature_names().index("off_eff")])[0, 1] > 0.8
     assert np.corrcoef(dfn, x[:, feature_names().index("def_eff")])[0, 1] > 0.8
+
+
+def test_a_hidden_roster_looks_like_a_team_without_player_data():
+    k, r = len(feature_names()), len(roster_names())
+    x = np.random.default_rng(3).normal(size=(50, k + r))
+    x[:, k] = 1  # r_known
+    x[:10, k:] = [0, *[np.nan] * (r - 1)]
+    scaler = fit_scaler(x)
+    z = torch.tensor(scaler(x))
+    hide = torch.arange(50)[:, None] >= 30
+    out = hide_rosters(z, scaler, hide)
+    np.testing.assert_allclose(out[30:, k:k + r], z[:1, k:k + r].expand(20, r), atol=1e-5)
+    np.testing.assert_array_equal(out[:30], z[:30])
+    np.testing.assert_array_equal(out[:, :k], z[:, :k])
 
 
 def test_blend_needs_the_same_pairs():
@@ -117,6 +133,7 @@ def test_pretrained_members_stop_at_their_last_season(monkeypatch, seeded, throu
                       columns=["Season", "TeamID"])
     ranks = pd.concat([RANKS.assign(Season=2030, SystemName=s) for s in SYSTEMS])
     build = pretrain.build
+    monkeypatch.setattr(pretrain, "load_player_games", lambda g: player_games(g))
     monkeypatch.setattr(pretrain, "build", lambda g: build(g, ranks))
     for module in (pretrain, sequence):
         monkeypatch.setattr(module, "default_device", lambda: CPU)

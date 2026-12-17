@@ -4,7 +4,8 @@
 #
 # Season rollover (e.g. to 2027): unpack the new Kaggle Mania bundle and
 # point data.mania_dir at it, refresh the KenPom/Barttorvik CSV, add the
-# new Prediction Tracker ncaabbYY.csv to vegas_dir, bump predict_season.
+# new Prediction Tracker ncaabbYY.csv to vegas_dir, run
+# python -m src.ingest.espn_players --refresh, bump predict_season.
 # Paths are relative to the repo root.
 
 data:
@@ -12,6 +13,8 @@ data:
   kenpom_csv: "data/raw/kaggle/KenPom Barttorvik.csv"  # all seasons in one file
   vegas_dir: "data/raw/vegas_lines"                   # ncaabbYY.csv, one per season
   team_overrides: "data/team_name_overrides.csv"
+  espn_teams: "data/espn_team_ids.csv"                # ESPN team id -> TeamID, checked against scores
+  player_games: "data/player_games.parquet"           # python -m src.ingest.espn_players
   # Tournament results the bundle does not have yet, appended to its own
   # (compact schema; provenance in docs/notes/2026-12-15-tourney-2026.md).
   # Loading raises if the bundle already covers a season listed here:

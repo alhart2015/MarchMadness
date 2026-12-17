@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = ROOT / "config.yaml"
-DATA_KEYS = ("mania_dir", "kenpom_csv", "vegas_dir", "team_overrides")
+DATA_KEYS = ("mania_dir", "kenpom_csv", "vegas_dir", "team_overrides", "espn_teams", "player_games")
 N_ROUNDS = 6
 
 

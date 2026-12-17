@@ -16,7 +16,8 @@ predicted season's own included), recent seasons weighted more; five
 seeds per model. The other two, a sixth each, are networks trained on every
 regular-season game since 2003 to predict both teams' scores and the
 closing line: one from each team's offense and defense ratings that day, one
-by reading its earlier games that season in order.
+by reading its earlier games that season in order. Both also know who is on
+each team: returning players, transfers, and regulars who have stopped playing.
 
 Evaluated with leave-one-season-out (LOSO) cross validation over 23
 tournaments (2003-2026, no 2020; the table's first rows use 2003-2025 to
@@ -31,8 +32,9 @@ inside each holdout, so no season is scored by a model tuned on it.
 | XGBoost alone ("v4", until Dec 2026) | 1931 | 0.5545 (acc 70.8%) |
 | Without the pretrained network ("v5") | 1988 | 0.5463 (acc 70.9%) |
 | Without the game-sequence network ("v6") | 2053 | 0.5445 (acc 71.1%) |
-| **Model (production, "v7")** | **2067** | **0.5443** (acc 71.2%) |
-| Model, with 2026 (23 seasons) | 2170 | 0.5409 (acc 71.4%) |
+| Without player rosters ("v7") | 2067 | 0.5443 (acc 71.2%) |
+| **Model (production, "v8")** | **2075** | **0.5442** (acc 71.1%) |
+| Model, with 2026 (23 seasons) | 2178 | 0.5407 (acc 71.2%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.
@@ -43,6 +45,12 @@ History of retracted numbers (details in `docs/history.md` and
   games (leak, fixed May 2026).
 - "v13" stage-2 blend, 2134 pts: did not replicate when stage 1 was
   retrained; retired Dec 2026 with a calibration and tuning leak fix.
+
+## Data credits
+
+Player box scores (`data/player_games.parquet`) are derived from ESPN data
+published by [sportsdataverse](https://github.com/sportsdataverse/sportsdataverse-data)
+under CC-BY-4.0, reduced to Division I regular-season games.
 
 ## Setup
 
@@ -56,7 +64,7 @@ tar -xzf data/training_data.tar.gz -C data/raw/
 ## Pipeline
 
 ```bash
-python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v7.csv (~10 min, CUDA GPU)
+python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v8.csv (~10 min, CUDA GPU)
 python -m src.predict_season          # forecast config's predict_season -> output/forecast_<S>/
 ```
 
