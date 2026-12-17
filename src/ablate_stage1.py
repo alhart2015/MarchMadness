@@ -2,7 +2,7 @@
 
 Runs LOSO for a baseline and for each dropped feature group (or single
 feature), reusing the per-holdout params from the canonical build
-(output/v8_loso_params_by_season.json) -- each holdout's own params, tuned
+(output/v9_loso_params_by_season.json) -- each holdout's own params, tuned
 without it, so no tuning leak and no 25-minute Optuna rerun per ablation.
 Reports pooled LOSO log loss and chalk bracket points per variant.
 
@@ -62,7 +62,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--groups", nargs="*")
     p.add_argument("--features", nargs="*")
-    p.add_argument("--params", default="output/v8_loso_params_by_season.json")
+    p.add_argument("--params", default="output/v9_loso_params_by_season.json")
     p.add_argument("--seeds", default=",".join(map(str, STAGE1_SEEDS)))
     p.add_argument("--out", default="output/ablation_stage1.csv")
     args = p.parse_args(argv)

@@ -27,8 +27,8 @@ from src.features.asof import build, load_games
 from src.features.stage1 import build_stage1_features
 from src.ingest.raw import load_tourney_results
 from src.models.loso import default_n_jobs, run_loso
-from src.models.pretrain import CONFIG, fit_od, od_pairs, tourney_view
-from src.models.sequence import SEQ_CONFIG, SeqConfig, fit_sequence, sequence_arrays
+from src.models.pretrain import V8_CONFIG as CONFIG, fit_od, od_pairs, tourney_view
+from src.models.sequence import V8_SEQ_CONFIG as SEQ_CONFIG, SeqConfig, fit_sequence, sequence_arrays
 from src.models.stage1 import load_params_by_season, v5_model
 
 # Scored on tournaments, named before the first tournament run: the third
@@ -110,7 +110,7 @@ def compare(v5, od, seq, results):
 
 
 def loso(arr, view, fs, results):
-    params = load_params_by_season(Path("output/v8_loso_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v9_loso_params_by_season.json").read_text())
     every = np.ones(len(arr["season"]), bool)
     for name, seeds in SEED_SETS.items():
         print(f"== LOSO, seed set {name}", flush=True)

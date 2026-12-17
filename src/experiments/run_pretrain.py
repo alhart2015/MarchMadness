@@ -23,7 +23,7 @@ from src.features.asof import build, feature_names, load_games
 from src.features.stage1 import build_stage1_features
 from src.ingest.raw import load_tourney_results
 from src.models.loso import default_n_jobs, run_loso
-from src.models.pretrain import CONFIG, ODConfig, fit_od, fit_scaler, game_arrays, od_pairs, tourney_view
+from src.models.pretrain import V8_CONFIG as CONFIG, ODConfig, fit_od, fit_scaler, game_arrays, od_pairs, tourney_view
 from src.models.stage1 import load_params_by_season, v5_model
 from src.score_chalk_brackets import score_pairwise_path
 
@@ -126,7 +126,7 @@ def gate(arr, seeds=(42, 43), n_folds=6):
 
 
 def loso(arr, view, fs, results, inputs: bool):
-    params = load_params_by_season(Path("output/v8_loso_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v9_loso_params_by_season.json").read_text())
     every = np.ones(len(arr["season"]), bool)
     fm = fs.feature_matrix
     for name, seeds in SEED_SETS.items():

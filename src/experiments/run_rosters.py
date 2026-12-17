@@ -28,8 +28,8 @@ from src.features.roster import roster_names
 from src.features.stage1 import build_stage1_features
 from src.ingest.raw import load_tourney_results
 from src.models.loso import default_n_jobs, run_loso
-from src.models.pretrain import CONFIG, fit_od, load_training_games, od_pairs, tourney_view
-from src.models.sequence import SEQ_CONFIG, fit_sequence, sequence_arrays
+from src.models.pretrain import V8_CONFIG as CONFIG, fit_od, load_training_games, od_pairs, tourney_view
+from src.models.sequence import V8_SEQ_CONFIG as SEQ_CONFIG, fit_sequence, sequence_arrays
 from src.models.stage1 import load_params_by_season, v5_model
 
 THIS_SEASON = ["r_star", "r_depth", "r_shift", "r_absent", "r_absent_rate"]
@@ -103,7 +103,7 @@ def compare(v5, od, seq, results):
 
 
 def loso(setups, fs, results):
-    params = load_params_by_season(Path("output/v8_loso_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v9_loso_params_by_season.json").read_text())
     for name, seeds in SEED_SETS.items():
         print(f"== LOSO, seed set {name}", flush=True)
         v5 = run_loso(fs, v5_model(seeds=seeds, params_by_season=params), verbose=False,

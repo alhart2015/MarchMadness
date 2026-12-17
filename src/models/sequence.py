@@ -1,4 +1,4 @@
-"""The game-sequence network, a member of v7 and v8 (#69, idea 4).
+"""The game-sequence network, a member of the blend since v7 (#69, idea 4).
 
 Each team is read from its earlier games that season, in order: box scores of
 both sides, result, site, closing line, days ago, and the opponent's ratings
@@ -15,7 +15,7 @@ production: regular-season games only, so one pair serves every LOSO holdout.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -49,7 +49,8 @@ class SeqConfig(ODConfig):
 # Production: "games only" of docs/notes/2026-12-16-sequence-model.md, with
 # rosters (docs/notes/2026-12-16-player-rosters.md). Rosters are hidden in some
 # training games so that seasons without player data (2003-2005) stay familiar.
-SEQ_CONFIG = SeqConfig(epochs=20, ratings=False, roster_dropout=0.25)
+V8_SEQ_CONFIG = SeqConfig(epochs=20, ratings=False, roster_dropout=0.25)
+SEQ_CONFIG = replace(V8_SEQ_CONFIG, spread="win")  # v9: docs/notes/2026-12-16-game-spread.md
 
 
 def side_tokens(g: pd.DataFrame) -> np.ndarray:

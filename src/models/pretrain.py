@@ -1,4 +1,4 @@
-"""The pretrained offense/defense network, a member of v6 to v8 (#69).
+"""The pretrained offense/defense network, a member of the blend since v6 (#69).
 
 Each team's as-of-date ratings (src.features.asof) and, since v8, what is
 known of its roster (src.features.roster) go through an
@@ -7,7 +7,9 @@ offense tower and a defense tower. A's points are
 and B's by swapping roles, so the expected margin is exactly antisymmetric.
 Trained on both scores (as margin and total, each Gaussian with a learned
 spread) and, optionally, on the closing line as a second look at the
-expected margin.
+expected margin. Since v9, P(A wins) = Phi(margin / s) with s its own function
+of both teams, trained on who won: the margin's spread overstates the chance
+of an upset, because blowouts vary in size without being in doubt.
 
 Training games are regular-season only, so one network serves every LOSO
 holdout; a forecast of season S trains on seasons through S
@@ -15,7 +17,7 @@ holdout; a forecast of season S trains on seasons through S
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 
 import numpy as np
@@ -48,8 +50,10 @@ class ODConfig:
     win_weight: float = 1.0    # weight of the win loss when spread="win"
 
 
-# Chosen on held-out regular seasons (docs/notes/2026-12-15-pretrain-od.md).
-CONFIG = ODConfig(hidden=512, epochs=30)
+# Chosen on held-out regular seasons (docs/notes/2026-12-15-pretrain-od.md);
+# spread since v9 (docs/notes/2026-12-16-game-spread.md).
+V8_CONFIG = ODConfig(hidden=512, epochs=30)
+CONFIG = replace(V8_CONFIG, spread="win")
 
 
 class ODNet(nn.Module):

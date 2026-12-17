@@ -22,8 +22,8 @@ import pandas as pd
 from src.experiments.run_rosters import half
 from src.experiments.run_sequence import SEED_PAIRS, folds, loss
 from src.experiments.saved import FITS, held_out
-from src.models.pretrain import CONFIG, load_training_games
-from src.models.sequence import SEQ_CONFIG, sequence_arrays
+from src.models.pretrain import V8_CONFIG as CONFIG, load_training_games
+from src.models.sequence import V8_SEQ_CONFIG as SEQ_CONFIG, sequence_arrays
 
 NETS = {"od": CONFIG, "seq": SEQ_CONFIG}
 LATE = 100
