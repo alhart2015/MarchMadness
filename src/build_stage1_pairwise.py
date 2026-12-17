@@ -27,8 +27,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--seeds", default=",".join(map(str, STAGE1_SEEDS)))
     parser.add_argument("--tune-trials", type=int, default=TUNE_TRIALS)
-    parser.add_argument("--out", default="output/pairwise_v9.csv")
-    parser.add_argument("--params-out", default="output/v9_loso_params_by_season.json")
+    parser.add_argument("--out", default="output/stage1_v9_pairwise.csv")
+    parser.add_argument("--params-out", default="output/stage1_v9_params_by_season.json")
     parser.add_argument("--jobs", type=int, default=None,
                         help="parallel holdout processes (default: one per holdout, "
                              "2 cores each); 1 = serial")

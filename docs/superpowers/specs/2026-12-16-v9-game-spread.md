@@ -9,4 +9,6 @@ Evidence: `docs/notes/2026-12-16-game-spread.md`.
   which are unchanged (the margin's own spread stays a constant).
 - Swapping the teams flips the probability exactly, as before.
 - Blend, weights, inputs and the other two members are v8's.
-- Outputs: `output/pairwise_v9.csv`, `output/v9_loso_params_by_season.json`.
+- Outputs: `output/stage1_v9_pairwise.csv`, `output/stage1_v9_params_by_season.json`.
+  Named stage1_v9 because `output/pairwise_v9.csv` is the retired April 2026
+  stage-2 "v9", which this has nothing to do with.
