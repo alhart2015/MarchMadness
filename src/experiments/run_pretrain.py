@@ -126,7 +126,7 @@ def gate(arr, seeds=(42, 43), n_folds=6):
 
 
 def loso(arr, view, fs, results, inputs: bool):
-    params = load_params_by_season(Path("output/v7_loso_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v8_loso_params_by_season.json").read_text())
     every = np.ones(len(arr["season"]), bool)
     fm = fs.feature_matrix
     for name, seeds in SEED_SETS.items():

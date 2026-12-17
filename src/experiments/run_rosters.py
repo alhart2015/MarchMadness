@@ -113,7 +113,7 @@ def compare(v5, od, seq, results):
 
 
 def loso(setups, fs, results):
-    params = load_params_by_season(Path("output/v7_loso_params_by_season.json").read_text())
+    params = load_params_by_season(Path("output/v8_loso_params_by_season.json").read_text())
     for name, seeds in SEED_SETS.items():
         print(f"== LOSO, seed set {name}", flush=True)
         v5 = run_loso(fs, v5_model(seeds=seeds, params_by_season=params), verbose=False,

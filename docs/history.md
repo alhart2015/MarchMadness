@@ -10,6 +10,15 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-16 -- v8: player rosters (#51)
+
+ESPN player box scores tell both regular-season networks who is on each team:
+returning players, transfers and how good they were, the current rotation, and
+missing regulars. Held-out regular seasons: -0.0017 log loss (se 0.0002) on
+both seed pairs, better in 20 of 20 seasons; tournament changes within noise
+(LOSO 0.5409 -> 0.5407, 0.5414 -> 0.5412). Not tried: prospect rankings.
+`docs/notes/2026-12-16-player-rosters.md`.
+
 ## Done 2026-12-16 -- v7: a game-sequence network joins the blend (#69 idea 4)
 
 A transformer over each team's earlier games that season shares the
