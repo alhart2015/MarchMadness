@@ -35,8 +35,8 @@ as a leak until shown otherwise.
   loss is the secondary model metric, not an irrelevant one.
 
 Honest baselines (locked env; v4 and Vegas over 22 seasons 2003-2025
-excl. 2020, v5 to v8 over 23 with 2026 -- on the 22 alone v8 is 0.5442,
-2075 pts; v8 on seeds 47-51: 0.5412, 2163 pts, ECE 0.021):
+excl. 2020, v5 to v9 over 23 with 2026 -- on the 22 alone v9 is 0.5438,
+2095 pts; v9 on seeds 47-51: 0.5406, 2172 pts, ECE 0.018):
 
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
@@ -45,7 +45,8 @@ excl. 2020, v5 to v8 over 23 with 2026 -- on the 22 alone v8 is 0.5442,
 | Stage 1 "v5" (XGB + margin MLP; 23 seasons) | 2091 | 0.5432 (acc 71.1%) | 0.023 |
 | Stage 1 "v6" (v5 + pretrained network; 23 seasons) | 2156 | 0.5412 (acc 71.3%) | 0.020 |
 | Stage 1 "v7" (v6 + game-sequence network; 23 seasons) | 2170 | 0.5409 (acc 71.4%) | 0.020 |
-| **Stage 1 "v8" (`pairwise_v8.csv`, v7 + player rosters, production, 23 seasons)** | **2178** | **0.5407** (acc 71.2%) | 0.018 |
+| Stage 1 "v8" (v7 + player rosters; 23 seasons) | 2178 | 0.5407 (acc 71.2%) | 0.018 |
+| **Stage 1 "v9" (`stage1_v9_pairwise.csv`, v8 + a spread per game, production, 23 seasons)** | **2198** | **0.5404** (acc 71.7%) | 0.022 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moved
 v4 bracket points 1915-2008. Bracket-point deltas inside that are not findings -- average over seeds,
@@ -59,7 +60,7 @@ Their code, and every closed experiment driver, was deleted 2026-12-14;
 
 ## Production pipeline
 
-Production is stage 1 alone ("v8", 2026-12-16): a fixed logit blend of four
+Production is stage 1 alone ("v9", 2026-12-16): a fixed logit blend of four
 members, five seeds each. The first two (v5), a third each, are XGB (per-holdout Optuna tuning on the v4 rows, slope-only Platt on
 tournament rows) and an antisymmetric MLP trained on point margin, over 67 team-season feature diffs. Training rows:
 tournament games plus every regular-season game between seeded teams --
@@ -68,11 +69,12 @@ kind (1 / 0.25) and recency (exp(-|season - target| / 10)).
 The last two, a sixth each, train on all 124,529 regular-season games: an
 offense/defense network on as-of-date ratings of every Division I team, and
 a transformer that reads each team's earlier games that season, both also
-given who is on each team (`src/features/roster.py`). They never
+given who is on each team (`src/features/roster.py`) and learning how uncertain
+each game is from who won. They never
 train on a tournament game, so one pair serves every LOSO holdout; a
 forecast of S trains them on seasons through S only.
 Specs: `docs/superpowers/specs/2026-12-15-{v5-blend,pretrain-od,v6-blend}.md`,
-`2026-12-16-{v7-blend,v8-rosters}.md`.
+`2026-12-16-{v7-blend,v8-rosters,v9-game-spread}.md`.
 
 | Module | Role |
 |---|---|
@@ -97,8 +99,8 @@ that rate teams themselves.
 
 | Output (force-added) | Producer | Runtime |
 |---|---|---|
-| `output/pairwise_v8.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~10 min (holdouts in parallel, MLP on the GPU) |
-| `output/v8_loso_params_by_season.json` (per-holdout tuned XGB params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
+| `output/stage1_v9_pairwise.csv` (LOSO frame) | `python -m src.build_stage1_pairwise` | ~10 min (holdouts in parallel, MLP on the GPU) |
+| `output/stage1_v9_params_by_season.json` (per-holdout tuned XGB params, for leak-free fast reruns: `python -m src.ablate_stage1`) | same run | -- |
 
 Forecast: `python -m src.predict_season [--season S]` (default
 `seasons.predict_season`) trains on tournaments strictly before S (plus
@@ -107,7 +109,7 @@ the same `fit_on_seasons` as LOSO, and writes `output/forecast_S/`
 (pairwise, chalk bracket, Monte Carlo advancement). It needs S's seeds
 (Selection Sunday). `--season 2025` is a backtest and prints its own
 metrics. Other entry points: `ablate_stage1` (feature ablations) and
-`src.experiments.{run_pretrain,run_sequence,run_rosters}` (each pretrained network
+`src.experiments.{run_pretrain,run_sequence,run_rosters,run_march}` (each pretrained network
 against the version before it, including the forward-only check). `src/pool_optimizer.py` is
 not usable: it reads 2026 bracket files written by the pre-leak-fix model,
 and nothing can regenerate them (#45 replaces it).

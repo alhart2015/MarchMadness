@@ -12,3 +12,12 @@ Evidence: `docs/notes/2026-12-16-game-spread.md`.
 - Outputs: `output/stage1_v9_pairwise.csv`, `output/stage1_v9_params_by_season.json`.
   Named stage1_v9 because `output/pairwise_v9.csv` is the retired April 2026
   stage-2 "v9", which this has nothing to do with.
+
+## Verification
+
+- The 2026 forecast and the 2026 LOSO holdout agree exactly on all 2,278 pairs.
+- XGB parameters are identical to v8's. On average a pair's probability moves
+  by 0.009, at most 0.035; the favorite changes in 0.4% of pairs.
+- With `spread=None` both networks are bit-identical to v8's.
+- Tests: the spread is the same from either side and is learned from noisy and
+  quiet games; swapping teams flips the probability.

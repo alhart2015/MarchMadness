@@ -33,8 +33,9 @@ inside each holdout, so no season is scored by a model tuned on it.
 | Without the pretrained network ("v5") | 1988 | 0.5463 (acc 70.9%) |
 | Without the game-sequence network ("v6") | 2053 | 0.5445 (acc 71.1%) |
 | Without player rosters ("v7") | 2067 | 0.5443 (acc 71.2%) |
-| **Model (production, "v8")** | **2075** | **0.5442** (acc 71.1%) |
-| Model, with 2026 (23 seasons) | 2178 | 0.5407 (acc 71.2%) |
+| Without a spread per game ("v8") | 2075 | 0.5442 (acc 71.1%) |
+| **Model (production, "v9")** | **2095** | **0.5438** (acc 71.6%) |
+| Model, with 2026 (23 seasons) | 2198 | 0.5404 (acc 71.7%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.
@@ -64,7 +65,7 @@ tar -xzf data/training_data.tar.gz -C data/raw/
 ## Pipeline
 
 ```bash
-python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v8.csv (~10 min, CUDA GPU)
+python -m src.build_stage1_pairwise   # LOSO frame -> output/stage1_v9_pairwise.csv (~10 min, CUDA GPU)
 python -m src.predict_season          # forecast config's predict_season -> output/forecast_<S>/
 ```
 

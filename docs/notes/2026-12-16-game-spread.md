@@ -45,3 +45,17 @@ Watch: from 2021 on the networks are now slightly too confident (favorites win
 0.6 points less often than predicted, 0.8 late in the season; v8 was 0.2 and 0.8 to 1.0 the
 other way). If the trend continues, recent seasons should count more in their
 training.
+
+## Tournaments (the v9 build): a check for harm
+
+| LOSO, 23 seasons | v8 | v9 | Change (se) | Seasons better |
+|---|---|---|---|---|
+| Log loss, seeds 42-46 / 47-51 | 0.5407 / 0.5412 | 0.5404 / 0.5406 | -0.0004 / -0.0007 (0.0007) | 14 / 14 of 23 |
+| Brackets | 2178 / 2163 | 2198 / 2172 | | |
+| 2026 log loss | 0.4667 / 0.4684 | 0.4651 / 0.4671 | | |
+
+Within noise. ECE 0.018 -> 0.022 / 0.021 -> 0.018. The 2022-2026 tournaments
+alone got slightly worse (0.5466 -> 0.5475 / 0.5454 -> 0.5462), also within
+noise but in line with the overconfidence noted above. Forward-only was not
+run: the change uses no new information. On the 1,346 games with a closing
+line, Vegas scores 0.5455 and v9 0.5460 / 0.5463 (difference se 0.003).
