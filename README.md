@@ -82,6 +82,6 @@ Carlo), `params.json`. Run it for a past season to backtest.
 - `src/bracket/` -- tournament simulation and bracket strategies
 - `src/build_stage1_pairwise.py` -- builds the canonical LOSO frame; `src/score_chalk_brackets.py` -- bracket-points metric
 - `src/ablate_stage1.py` -- feature ablations
-- `src/pool_optimizer.py` -- stale 2026 prototype (reads pre-leak-fix outputs); see #45
+- `src/pool/` -- pool strategy (#45): `run_bracket` (bracket pools), `run_pick10` (pick-10 pools)
 - `docs/history.md` -- experiment log; `docs/notes/` -- findings; `docs/superpowers/` -- specs and plans
 - GitHub issues -- open work; `CLAUDE.md` -- rules for coding agents

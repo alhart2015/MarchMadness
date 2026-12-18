@@ -111,9 +111,8 @@ metrics. Other entry points: `ablate_stage1` (feature ablations) and
 `src.experiments.gate` (the gate for network changes) and
 `src.experiments.{run_pretrain,run_sequence,run_rosters,run_march,run_recent}` (closed
 experiments, each against the version before it). Pool picks: `python -m src.pool.run_bracket` (`src/pool/`, #45;
-`docs/notes/2026-12-17-pool-bracket.md`). `src/pool_optimizer.py` (a pick-10
-pool) is not usable: it reads 2026 bracket files written by the pre-leak-fix
-model, and nothing can regenerate them.
+`docs/notes/2026-12-17-pool-bracket.md`); the pick-10 pool: `python -m src.pool.run_pick10`
+(`docs/notes/2026-12-17-pool-pick10.md`).
 
 ## Setup
 
