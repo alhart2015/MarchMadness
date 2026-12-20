@@ -118,3 +118,17 @@ def test_candidates_and_improve(field):
     judge = lambda b: float(scores(b, w, pts).mean())
     f, best, value = improve(field, cands[0], judge)
     assert field.is_valid(best) and value >= judge(field.fill(cands[0]))
+
+
+def test_first_four_winners_given_or_missing(season):
+    from src.pool.run_bracket import first_four_winners
+    ff = [(s, season.seed_to_team[a], season.seed_to_team[b]) for s, a, b in season.games if slot_round(s) == 0]
+    none = pd.DataFrame(columns=["Season", "WTeamID", "LTeamID"])
+    with pytest.raises(ValueError, match="--first-four"):
+        first_four_winners(season, none)
+    weak = [b for _, _, b in ff]
+    assert first_four_winners(season, none, [str(t) for t in weak]) == {s: b for s, _, b in ff}
+    with pytest.raises(ValueError, match="one winner per First Four game"):
+        first_four_winners(season, none, weak[:-1])
+    with pytest.raises(ValueError, match="one winner per First Four game"):
+        first_four_winners(season, none, [ff[0][1], ff[0][2]] + weak[2:])  # both teams of one game

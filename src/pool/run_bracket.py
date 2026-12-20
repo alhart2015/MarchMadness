@@ -1,6 +1,10 @@
 """Pool brackets for a season with public picks (2025 so far).
 
     python -m src.pool.run_bracket [--season 2025] [--pairwise output/pairwise_v8.csv]
+        [--first-four ID,ID,ID,ID] [--public-picks PATH]
+
+Live (before the results are in): --pairwise output/forecast_S/pairwise.csv,
+the First Four winners' TeamIDs, and that season's public picks.
 
 For each pool size, the bracket that maximizes P(first), P(top 3) and the
 share of entrants beaten, chosen on one set of simulations and reported on
@@ -11,6 +15,7 @@ simulated public entrants.
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from dataclasses import replace
 
 import numpy as np
@@ -30,17 +35,51 @@ N_OPPONENTS = 5_000  # public brackets per set, drawn into each pool
 STRESS = (0.8, 1.25)  # the truth less and more confident than the model (logit scale)
 
 
-def first_four_winners(bracket, results: pd.DataFrame) -> dict[str, int]:
+def first_four_winners(bracket, results: pd.DataFrame, given=None) -> dict[str, int]:
+    """Winner TeamID of each First Four slot: from `given` (winner TeamIDs, for
+    a season whose results are not in the bundle yet) or from `results`."""
+    ff = [(slot, bracket.seed_to_team[strong], bracket.seed_to_team[weak])
+          for slot, strong, weak in bracket.games if slot_round(slot) == 0]
+    if given is not None:
+        given = [int(t) for t in given]
+        out = {slot: t for slot, a, b in ff for t in given if t in (a, b)}
+        unknown = set(given) - set(out.values())
+        if unknown or len(out) != len(ff) or len(given) != len(ff):
+            raise ValueError(f"--first-four needs one winner per First Four game "
+                             f"{[(slot, a, b) for slot, a, b in ff]}, got {given}")
+        return out
     r = results[results.Season == bracket.season]
     played = {frozenset((w, l)): w for w, l in zip(r.WTeamID, r.LTeamID)}
     out = {}
-    for slot, strong, weak in bracket.games:
-        if slot_round(slot) == 0:
-            pair = frozenset((bracket.seed_to_team[strong], bracket.seed_to_team[weak]))
-            if pair not in played:
-                raise ValueError(f"First Four {slot} of {bracket.season} has no result")
-            out[slot] = played[pair]
+    for slot, a, b in ff:
+        pair = frozenset((a, b))
+        if pair not in played:
+            raise ValueError(f"First Four {slot} of {bracket.season} has no result; "
+                             "pass its winner with --first-four")
+        out[slot] = played[pair]
     return out
+
+
+def add_inputs(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--season", type=int, default=2025)
+    ap.add_argument("--pairwise", default="output/pairwise_v8.csv",
+                    help="season,team_a,team_b,p_a_wins (the LOSO frame, or a forecast's pairwise.csv)")
+    ap.add_argument("--first-four", default=None,
+                    help="comma-separated TeamIDs of the First Four winners (default: from results)")
+    ap.add_argument("--public-picks", default=None,
+                    help="public pick shares in the Public Picks.csv format (default: data.public_picks)")
+    ap.add_argument("--seed", type=int, default=0)
+
+
+def load_inputs(args):
+    """(results, bracket, field, public pick shares) for the parsed arguments."""
+    results = load_tourney_results()
+    bracket = load_season_bracket(args.season)
+    p = pairwise_prob_fn(pd.read_csv(args.pairwise), args.season)
+    given = args.first_four.split(",") if args.first_four else None
+    field = build_field(bracket, p, first_four_winners(bracket, results, given))
+    q = shares(field, load_public_picks(args.season, Path(args.public_picks) if args.public_picks else None))
+    return results, bracket, field, q
 
 
 def actual_bracket(field: Field, results: pd.DataFrame) -> np.ndarray | None:
@@ -83,16 +122,11 @@ def describe(field: Field, bracket: np.ndarray, names, seeds) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--season", type=int, default=2025)
-    ap.add_argument("--pairwise", default="output/pairwise_v8.csv")
-    ap.add_argument("--seed", type=int, default=0)
+    add_inputs(ap)
     args = ap.parse_args(argv)
 
-    results = load_tourney_results()
-    bracket = load_season_bracket(args.season)
-    p = pairwise_prob_fn(pd.read_csv(args.pairwise), args.season)
-    field = build_field(bracket, p, first_four_winners(bracket, results))
-    q = fit_strengths(field, shares(field, load_public_picks(args.season)))
+    results, bracket, field, shares_ = load_inputs(args)
+    q = fit_strengths(field, shares_)
     points = slot_points(field, round_scoring())
     names = pd.read_csv(data_path("mania_dir") / "MTeams.csv").set_index("TeamID")["TeamName"]
     seeds = {t: s[1:3] for s, t in bracket.seed_to_team.items()}

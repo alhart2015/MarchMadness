@@ -1,6 +1,7 @@
 """Pick-10 pool entries for a season with public picks (2025 so far).
 
-    python -m src.pool.run_pick10 [--season 2025] [--pairwise output/pairwise_v8.csv]
+    python -m src.pool.run_pick10 [--season 2025] [--pairwise ...] [--first-four ...] [--public-picks ...]
+    (inputs as in src.pool.run_bracket)
 
 For each pool size and opponent temperature, the 10 teams that maximize
 P(first), P(top 3) and the share of entrants beaten, chosen on one set of
@@ -17,15 +18,13 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from src.bracket.slots import load_season_bracket, pairwise_prob_fn
 from src.config import data_path
-from src.ingest.raw import load_tourney_results
 from src.pool.bracket_pool import Pool, reach
-from src.pool.field import Field, build_field
+from src.pool.field import Field
 from src.pool.pick10 import (Rules, best_expected, entry_scores, expected_value, local_search,
                              sample_entries, team_points, team_seeds)
-from src.pool.public import fit_strengths, load_public_picks, sample_brackets, shares
-from src.pool.run_bracket import actual_bracket, first_four_winners, tempered
+from src.pool.public import fit_strengths, sample_brackets
+from src.pool.run_bracket import actual_bracket, add_inputs, load_inputs, tempered
 
 SIZES = (25, 50, 100, 200)
 TAUS = (1.0, 2.0, 4.0)   # opponent temperature, points: a guess, so several
@@ -59,18 +58,12 @@ def simulation_set(field, seeds, public_value, rules, rng, winners=None):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--season", type=int, default=2025)
-    ap.add_argument("--pairwise", default="output/pairwise_v8.csv")
-    ap.add_argument("--seed", type=int, default=0)
+    add_inputs(ap)
     args = ap.parse_args(argv)
 
     rules = Rules()
-    results = load_tourney_results()
-    bracket = load_season_bracket(args.season)
-    p = pairwise_prob_fn(pd.read_csv(args.pairwise), args.season)
-    field = build_field(bracket, p, first_four_winners(bracket, results))
+    results, bracket, field, q = load_inputs(args)
     seeds = team_seeds(field, bracket)
-    q = shares(field, load_public_picks(args.season))
     public_value = expected_value(q, seeds, rules)
     names = pd.read_csv(data_path("mania_dir") / "MTeams.csv").set_index("TeamID")["TeamName"]
     label = lambda pick: ", ".join(f"{names[int(field.teams[i])]} ({seeds[i]})"
