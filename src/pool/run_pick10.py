@@ -1,4 +1,4 @@
-"""Pick-10 pool entries for a season with public picks (2025 so far).
+"""Pick-10 pool entries for a season with public picks (2025, 2026).
 
     python -m src.pool.run_pick10 [--season 2025] [--pairwise ...] [--first-four ...] [--public-picks ...]
     (inputs as in src.pool.run_bracket)

@@ -1,4 +1,4 @@
-"""Pool brackets for a season with public picks (2025 so far).
+"""Pool brackets for a season with public picks (2025, 2026).
 
     python -m src.pool.run_bracket [--season 2025] [--pairwise output/pairwise_v8.csv]
         [--first-four ID,ID,ID,ID] [--public-picks PATH]

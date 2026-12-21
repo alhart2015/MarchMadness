@@ -5,7 +5,7 @@ pick, so it mostly ties the crowd. This picks a bracket for P(first) in a pool
 of N, against opponents drawn from the public's pick shares, trusting the
 model where it disagrees with the public.
 
-Only 2025 has public picks (`Public Picks.csv`). Probabilities: v8's LOSO
+Public picks (`Public Picks.csv`) exist for 2025 and, since 2026-12-20, 2026. Probabilities: v8's LOSO
 frame. 10,000 tournaments to choose on, 10,000 others to report on; 5,000
 public brackets per set drawn into each pool. Runs in about 30 s.
 
@@ -48,11 +48,31 @@ nearly as likely to win and picked far less.
   0.96-1.00) and fitting pick strengths.
 - A fresh public bracket wins a pool of N with probability 1/N.
 
+
+## 2026 with real public picks (2026-12-20)
+
+v8's 2026 forecast, the real 2026 ESPN shares (added to `Public Picks.csv`
+from the same dataset, last updated the night before the first round, so
+available before entries lock). Michigan won.
+
+| Pool | Bracket | P(first) | Real pts | Real beaten |
+|---|---|---|---|---|
+| 25 | chalk (Duke) | 0.081 | 103 | 0.82 |
+| 25 | for P(first) (Michigan) | **0.111** | 123 | 0.93 |
+| 50 | for P(first) (Michigan) | **0.068** | 137 | 0.98 |
+| 100 | chalk | 0.019 | 103 | 0.82 |
+| 100 | for P(first) (Iowa St) | **0.031** | 91 | 0.74 |
+| 200 | for P(first) (Iowa St) | **0.021** | 75 | 0.46 |
+
+The same pattern as 2025: the public overrated Duke and Arizona, and a less
+popular champion raises P(first) 1.4-2.2x. One draw each way: Michigan paid,
+Iowa St did not.
+
 ## Limits
 
 - P(first) assumes the model's probabilities are the truth. The stress test
   covers miscalibration, not the model being wrong about particular teams.
-- One season of public picks, and they are ESPN-wide shares: a private pool
+- Two seasons of public picks, and they are ESPN-wide shares: a private pool
   may pick differently (more local favorites).
 - 2025's real outcome (Florida won) is one draw, not evidence.
 - For 2027: the public shares are needed after Selection Sunday; the source
