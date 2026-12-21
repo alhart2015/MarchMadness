@@ -59,3 +59,22 @@ nearly as likely to win and picked far less.
   is open.
 
 Driver: `python -m src.pool.run_bracket [--season S] [--pairwise ...]`.
+
+## Live run (dry run on 2026, 2026-12-20)
+
+Before a season's results are in the bundle, both pool drivers take the
+forecast, the First Four winners and that season's public picks explicitly:
+
+    python -m src.predict_season --season S
+    python -m src.pool.run_bracket --season S --pairwise output/forecast_S/pairwise.csv \
+        --first-four ID,ID,ID,ID --public-picks PATH
+    python -m src.pool.run_pick10  (same arguments)
+
+`PATH` is in the `Public Picks.csv` format (YEAR, TEAM, R64 .. FINALS as
+percentages, R64 = picked to win the first-round game). Checked on 2026 with
+v8's forecast (6 min; 67 games, log loss 0.4667, chalk 103 points) and the
+model's own advancement odds standing in for the public, since 2026 public
+picks are not in the data: both drivers ran end to end (about 40 s each).
+With the public agreeing with the model, the bracket for P(first) barely
+beats chalk (pool of 25: 0.121 vs 0.119), as it should. The pick-10 entry
+still gains (0.095 vs 0.045), because opponents crowd onto the same teams.
