@@ -2,7 +2,9 @@
 each round, and opponent brackets sampled from those shares.
 
 Source: the supplemental `Public Picks.csv` (ESPN-style shares, R64 ..
-FINALS = picked to win that round's game), 2025 only. Names are resolved to
+FINALS = picked to win that round's game), 2025 and 2026 (Nishaan Amin's
+"March Madness Data", CC0; it keeps the current season only, updated through
+the night before the first round). Names are resolved to
 TeamID through TeamResolver; nothing is fuzzy-matched.
 """
 from __future__ import annotations
