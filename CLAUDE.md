@@ -86,6 +86,8 @@ Specs: `docs/superpowers/specs/2026-12-15-{v5-blend,pretrain-od,v6-blend}.md`,
 | `src/models/mlp.py` | `MarginMLP` (torch; GPU when available) |
 | `src/features/asof.py` | Ratings of every Division I team before every game day |
 | `src/ingest/espn_players.py` | Player box scores -> `data/player_games.parquet`; training raises if it is out of date |
+| `src/ingest/freshness.py` | Stops a live forecast when a source is missing or stale, or a feature came out empty for the field |
+| `src/manifest.py` | `manifest.json` beside each forecast (model version, commit, data dates); the pool drivers check it |
 | `src/features/roster.py` | Who is on each team before every game day: returners, transfers, missing regulars |
 | `src/models/pretrain.py` | The offense/defense network |
 | `src/models/sequence.py` | The game-sequence network; `pretrained_members()` trains both networks and makes them blend members |
@@ -110,7 +112,7 @@ the same `fit_on_seasons` as LOSO, and writes `output/forecast_S/`
 metrics. Other entry points: `ablate_stage1` (feature ablations) and
 `src.experiments.gate` (the gate for network changes) and
 `src.experiments.{run_pretrain,run_sequence,run_rosters,run_march,run_recent}` (closed
-experiments, each against the version before it). Pool picks: `python -m src.pool.run_bracket` (`src/pool/`, #45;
+experiments, each against the version before it). Pool picks: `python -m src.pool.run_bracket` (`src/pool/`, #45; reads `output/forecast_S/`, writes every pick to `output/pool_S/`;
 `docs/notes/2026-12-17-pool-bracket.md`); the pick-10 pool: `python -m src.pool.run_pick10`
 (`docs/notes/2026-12-17-pool-pick10.md`).
 
