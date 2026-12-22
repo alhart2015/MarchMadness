@@ -40,6 +40,10 @@ class SeasonBracket:
     def teams(self) -> list[int]:
         return sorted(self.seed_to_team.values())
 
+    @property
+    def team_to_seed(self) -> dict[int, str]:
+        return {t: s for s, t in self.seed_to_team.items()}
+
     def _side(self, ref: str, winners: dict[str, int]) -> int:
         return self.seed_to_team[ref] if ref in self.seed_to_team else winners[ref]
 

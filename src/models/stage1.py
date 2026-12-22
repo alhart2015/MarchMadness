@@ -28,6 +28,7 @@ from src.models.tuning import tune_hyperparameters
 
 # One seed's bracket points vary by ~90 pts; averaging five removes most
 # of that lottery (docs/notes/2026-12-14-loso-tuning-calibration-leak.md).
+MODEL_VERSION = "v8"  # written into every forecast's manifest; bump with the model
 STAGE1_SEEDS = [42, 43, 44, 45, 46]
 TUNE_TRIALS = 30
 TUNE_SEED = 42

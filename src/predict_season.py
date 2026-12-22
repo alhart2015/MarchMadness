@@ -13,6 +13,13 @@ Outputs in output/forecast_<season>/:
   chalk_bracket.csv  the favorite in every slot
   advancement.csv    P(reach each stage, R64 .. Champ), from Monte Carlo
   params.json        the XGB member's tuned hyperparameters
+  manifest.json      model version, commit, how far each data source reaches
+
+It stops if a data source is missing or out of date for the season, or if a
+feature came out empty for the field (src.ingest.freshness), because the
+model would fill it with medians and say nothing. --allow NAME,NAME accepts
+named problems. For a season already played these are warnings only: older
+seasons have known gaps.
 
 For a past season (results in the bundle) it also scores itself, which is
 how the path is validated: `--season 2025` trains on 2003-2024 tournaments
@@ -35,11 +42,23 @@ from sklearn.metrics import log_loss
 from src.bracket.slots import ROUND_NAMES, load_season_bracket, pairwise_prob_fn, slot_round
 from src.config import data_path, predict_season
 from src.features.stage1 import FeatureSet, build_stage1_features
+from src.ingest.freshness import coverage_problems, last_days, load_sources, source_problems
 from src.ingest.raw import load_tourney_results
+from src.manifest import write_manifest
 from src.models.loso import fit_on_seasons, predict_field
 from src.models.sequence import pretrained_members
 from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, production_model
 from src.score_chalk_brackets import score_pairwise_path
+
+
+def check_inputs(problems: dict[str, str], allowed, live: bool) -> None:
+    """Raise on any problem not in `allowed`; only print them unless `live`."""
+    for name, why in problems.items():
+        print(f"[forecast] WARNING {name}: {why}")
+    stop = {k: v for k, v in problems.items() if k not in allowed}
+    if live and stop:
+        raise ValueError("inputs missing or out of date: " + "; ".join(f"{k}: {v}" for k, v in stop.items())
+                         + f". Refresh them, or accept them with --allow {','.join(stop)}")
 
 
 def forecast_pairwise(fs: FeatureSet, model, season: int, team_ids) -> pd.DataFrame:
@@ -79,12 +98,20 @@ def main(argv=None) -> int:
     ap.add_argument("--tune-trials", type=int, default=TUNE_TRIALS)
     ap.add_argument("--sims", type=int, default=10_000)
     ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--allow", default="", help="comma-separated input problems to accept (names as reported)")
     args = ap.parse_args(argv)
     season = args.season or predict_season()
     out = Path(args.out_dir or f"output/forecast_{season}")
 
     bracket = load_season_bracket(season)  # fail fast before the feature build
+    live = not (load_tourney_results().Season == season).any()
+    allowed = {a for a in args.allow.split(",") if a}
+    sources = load_sources(season)
+    problems = source_problems(sources, bracket.teams)
+    check_inputs(problems, allowed, live)
     fs = build_stage1_features()
+    sparse = coverage_problems(fs.feature_matrix, fs.feature_cols, season, bracket.teams)
+    check_inputs(sparse, allowed, live)
     seeds = [int(s) for s in args.seeds.split(",")]
     model = production_model(pretrained_members(fs.feature_matrix, seeds, through=season),
                              seeds=seeds, tune_trials=args.tune_trials)
@@ -115,6 +142,9 @@ def main(argv=None) -> int:
     chalk_df.to_csv(out / "chalk_bracket.csv", index=False)
     adv.round(4).to_csv(out / "advancement.csv")
     (out / "params.json").write_text(json.dumps(model.tuned_params_.get(season), indent=2) + "\n")
+
+    write_manifest(out / "pairwise.csv", season, seeds=seeds, tune_trials=args.tune_trials,
+                   data_last_day=last_days(sources), input_problems={**problems, **sparse})
 
     champ = chalk[bracket.games[-1][0]]
     print(f"[forecast] {season}: trained on tournaments < {season}; chalk champion "

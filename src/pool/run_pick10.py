@@ -1,6 +1,6 @@
 """Pick-10 pool entries for a season with public picks (2025, 2026).
 
-    python -m src.pool.run_pick10 [--season 2025] [--pairwise ...] [--first-four ...] [--public-picks ...]
+    python -m src.pool.run_pick10 [--season S] [--pairwise ...] [--first-four ...] [--public-picks ...]
     (inputs as in src.pool.run_bracket)
 
 For each pool size and opponent temperature, the 10 teams that maximize
@@ -10,6 +10,7 @@ most expected points. Each chosen pick is also scored against opponents of
 the other temperatures and under a truth less or more confident than the
 model, or in tournaments drawn from the public's own beliefs (the public
 right where it disagrees with the model), and in the real tournament.
+The picks are written to output/pool_S/pick10.csv.
 """
 from __future__ import annotations
 
@@ -94,7 +95,7 @@ def main(argv=None) -> int:
         real_opp = {tau: entry_scores(real_pts, sample_entries(public_value, seeds, N_OPPONENTS, tau, rng, rules))[0]
                     for tau in TAUS}
 
-    rows = []
+    rows, entries = [], []
     for n in SIZES:
         for tau in TAUS:
             chosen = {"max exp pts": ev_pick}
@@ -117,10 +118,14 @@ def main(argv=None) -> int:
                     row["real pts"] = int(real)
                     row["real beaten"] = round(float((real_opp[tau] < real).mean() + (real_opp[tau] == real).mean() / 2), 3)
                 rows.append(row)
+                entries += [{"pool": n, "tau": tau, "pick": tag, "seed": seeds[i], "team": names[int(field.teams[i])]}
+                            for i in sorted(pk, key=lambda i: (seeds[i], i))]
                 if tag != "max exp pts" or (n, tau) == (SIZES[0], TAUS[0]):
                     print(f"  pool {n:3d} tau {tau:g} {tag:12s} {label(pk)}", flush=True)
     pd.set_option("display.width", 250)
     print(pd.DataFrame(rows).to_string(index=False))
+    pd.DataFrame(entries).to_csv(args.out_dir / "pick10.csv", index=False)
+    print(f"every pick: {args.out_dir}/pick10.csv")
     return 0
 
 
