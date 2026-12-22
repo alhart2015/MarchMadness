@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.ingest.freshness import LAST_GAME_DAY, coverage_problems, source_problems
+from src.ingest.freshness import LAST_GAME_DAY, coverage_problems, last_days, source_problems
 from src.predict_season import check_inputs, is_over
 
 FIELD = [1, 2, 3, 4]
@@ -14,7 +14,7 @@ def _sources(**changes):
     games = pd.DataFrame([(d, a, b) for d in (10, 20, LAST_GAME_DAY) for a, b in ((1, 2), (3, 4))],
                          columns=["DayNum", "WTeamID", "LTeamID"])
     s = {"games": games, "conf_tourney": pd.DataFrame({"DayNum": [LAST_GAME_DAY]}),
-         "massey": pd.DataFrame({"RankingDayNum": [100, 133]}),
+         "massey": pd.DataFrame({"RankingDayNum": [100, 128, 133], "SystemName": ["POM", "COL", "POM"]}),
          "vegas": pd.DataFrame({"day": [10, LAST_GAME_DAY]}),
          "kenpom": pd.DataFrame({"TeamID": [1., 2., 3., 4.], "GAMES": 3})}
     return {**s, **changes}
@@ -30,10 +30,20 @@ def test_absent_source_is_reported(name):
     assert "no rows" in source_problems({**s, name: s[name].iloc[:0]}, FIELD)[name]
 
 
-@pytest.mark.parametrize("name, col", [("conf_tourney", "DayNum"), ("massey", "RankingDayNum"), ("vegas", "day")])
+@pytest.mark.parametrize("name, col", [("conf_tourney", "DayNum"), ("vegas", "day")])
 def test_stale_source_is_reported(name, col):
     problems = source_problems(_sources(**{name: pd.DataFrame({col: [100]})}), FIELD)
     assert list(problems) == [name] and "stops at day 100" in problems[name]
+
+
+def test_each_ranking_system_is_checked():
+    m = pd.DataFrame({"RankingDayNum": [133, 128, 114], "SystemName": ["POM", "COL", "WOL"]})
+    s = _sources(massey=m)
+    assert last_days(s)["massey"] == 133 and last_days(s)["massey_WOL"] == 114
+    assert list(source_problems(s, FIELD)) == ["massey_WOL"]  # one stale system behind fresh ones
+    check_inputs(source_problems(s, FIELD), {"massey"}, live=True)
+    old = source_problems(_sources(massey=m.assign(RankingDayNum=100)), FIELD)
+    assert set(old) == {"massey", "massey_POM", "massey_COL", "massey_WOL"}
 
 
 def test_tournament_rows_do_not_hide_a_stale_source():
