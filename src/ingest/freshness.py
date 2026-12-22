@@ -22,6 +22,7 @@ MIN_MASSEY_DAY = 128    # the week before; the bundle's last rankings are from d
 MAX_KENPOM_OFF = 0.10   # share of the field whose KenPom game count differs from the results (0 since 2014)
 RECENT_SEASONS = 5      # a feature is compared with this many earlier seasons
 MIN_COVERAGE_RATIO = 0.5
+FEATURE_PREFIX = {"kenpom": "kp_", "vegas": "vegas_", "massey": "massey_", "conf_tourney": "conf_tourney_"}  # by source
 
 
 def load_sources(season: int) -> dict[str, pd.DataFrame]:
@@ -85,6 +86,11 @@ def source_problems(sources: dict[str, pd.DataFrame], field) -> dict[str, str]:
         if why:
             problems["kenpom"] = "; ".join(why)
     return problems
+
+
+def is_allowed(name: str, allowed) -> bool:
+    """A problem is accepted by its own name or, for a feature, its source's."""
+    return name in allowed or any(name.startswith(p) for s, p in FEATURE_PREFIX.items() if s in allowed)
 
 
 def coverage_problems(feature_matrix: pd.DataFrame, feature_cols: list[str], season: int, field) -> dict[str, str]:

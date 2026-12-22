@@ -28,8 +28,9 @@ from src.bracket.slots import load_season_bracket, pairwise_prob_fn, slot_round
 from src.config import data_path, predict_season, round_scoring
 from src.ingest.raw import load_tourney_results
 from src.manifest import read_manifest
+from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS
 from src.pool.bracket_pool import Pool, candidates, improve, scores, slot_points
-from src.pool.entry import bracket_sheet, region_names, write_inputs
+from src.pool.entry import bracket_sheet, region_names, write_entries
 from src.pool.field import Field, build_field
 from src.pool.public import fit_strengths, load_public_picks, sample_brackets, shares
 
@@ -79,7 +80,11 @@ def add_inputs(ap: argparse.ArgumentParser) -> None:
 
 def load_inputs(args):
     """(results, bracket, field, public pick shares) for the parsed arguments;
-    fills in their defaults and records the inputs in args.out_dir."""
+    fills in their defaults, and args.forecast with the forecast's manifest.
+
+    The default forecast must be a production one: made by today's model with
+    its full seeds and tuning. A file named with --pairwise only gets a warning."""
+    default = args.pairwise is None
     args.season = args.season or predict_season()
     args.pairwise = Path(args.pairwise or f"output/forecast_{args.season}/pairwise.csv")
     args.out_dir = Path(args.out_dir or f"output/pool_{args.season}")
@@ -92,15 +97,23 @@ def load_inputs(args):
               f"made {manifest['created']}")
         for name, why in manifest["input_problems"].items():
             print(f"  WARNING made with {name}: {why}")
-    else:
-        print(f"WARNING {args.pairwise} has no manifest: model version and data dates unknown")
+    doubt = None
+    if not manifest:
+        doubt = "has no manifest: model version and data dates unknown"
+    elif manifest["seeds"] != STAGE1_SEEDS or manifest["tune_trials"] != TUNE_TRIALS:
+        doubt = f"is a reduced run (seeds {manifest['seeds']}, {manifest['tune_trials']} tuning trials)"
+    if doubt and default:
+        raise ValueError(f"{args.pairwise} {doubt}; rerun python -m src.predict_season --season {args.season}, "
+                         "or name the file with --pairwise to use it anyway")
+    if doubt:
+        print(f"WARNING {args.pairwise} {doubt}")
+    args.forecast = manifest
     results = load_tourney_results()
     bracket = load_season_bracket(args.season)
     p = pairwise_prob_fn(pd.read_csv(args.pairwise), args.season)
     given = args.first_four.split(",") if args.first_four else None
     field = build_field(bracket, p, first_four_winners(bracket, results, given))
     q = shares(field, load_public_picks(args.season, Path(args.public_picks) if args.public_picks else None))
-    write_inputs(args.out_dir, **vars(args), forecast=manifest)
     return results, bracket, field, q
 
 
@@ -168,7 +181,7 @@ def main(argv=None) -> int:
 
     chalk = field.fill()
     regions = region_names(args.season)
-    rows = []
+    rows, sheets = [], {}
     for n in SIZES:
         chosen = {"chalk": chalk}
         for goal in GOALS:
@@ -188,11 +201,11 @@ def main(argv=None) -> int:
                 row["real beaten"] = round(float((real_opp < real).mean() + (real_opp == real).mean() / 2), 3)
             rows.append(row)
             name = "chalk" if tag == "chalk" else f"{n}_{tag.split()[-1]}"
-            bracket_sheet(field, b, names, bracket.team_to_seed, regions).to_csv(
-                args.out_dir / f"bracket_{name}.csv", index=False)
+            sheets[f"bracket_{name}"] = bracket_sheet(field, b, names, bracket.team_to_seed, regions)
             if n == SIZES[0] or tag != "chalk":
                 print(f"  pool {n:3d} {tag:12s} {describe(field, b, names, seeds)}", flush=True)
     print(pd.DataFrame(rows).to_string(index=False))
+    write_entries(args.out_dir, "bracket", sheets, vars(args))
     print(f"every pick of each bracket: {args.out_dir}/bracket_*.csv")
     return 0
 

@@ -18,7 +18,7 @@ Outputs in output/forecast_<season>/:
 It stops if a data source is missing or out of date for the season, or if a
 feature came out empty for the field (src.ingest.freshness), because the
 model would fill it with medians and say nothing. --allow NAME,NAME accepts
-named problems. For a season already played these are warnings only: older
+named problems (a source's name covers its features). For a season already played these are warnings only: older
 seasons have known gaps.
 
 For a past season (results in the bundle) it also scores itself, which is
@@ -42,7 +42,7 @@ from sklearn.metrics import log_loss
 from src.bracket.slots import ROUND_NAMES, load_season_bracket, pairwise_prob_fn, slot_round
 from src.config import data_path, predict_season
 from src.features.stage1 import FeatureSet, build_stage1_features
-from src.ingest.freshness import coverage_problems, last_days, load_sources, source_problems
+from src.ingest.freshness import coverage_problems, is_allowed, last_days, load_sources, source_problems
 from src.ingest.raw import load_tourney_results
 from src.manifest import write_manifest
 from src.models.loso import fit_on_seasons, predict_field
@@ -51,14 +51,23 @@ from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS, production_model
 from src.score_chalk_brackets import score_pairwise_path
 
 
+MAIN_DRAW_GAMES = 63
+
+
+def is_over(results: pd.DataFrame, season: int) -> bool:
+    """The season's tournament has been played out. First Four results alone
+    do not count: the final forecast before entries lock is made then."""
+    return int((results["Season"] == season).sum()) >= MAIN_DRAW_GAMES
+
+
 def check_inputs(problems: dict[str, str], allowed, live: bool) -> None:
     """Raise on any problem not in `allowed`; only print them unless `live`."""
     for name, why in problems.items():
         print(f"[forecast] WARNING {name}: {why}")
-    stop = {k: v for k, v in problems.items() if k not in allowed}
+    stop = {k: v for k, v in problems.items() if not is_allowed(k, allowed)}
     if live and stop:
         raise ValueError("inputs missing or out of date: " + "; ".join(f"{k}: {v}" for k, v in stop.items())
-                         + f". Refresh them, or accept them with --allow {','.join(stop)}")
+                         + f'. Refresh them, or accept them with --allow "{",".join([*sorted(allowed), *stop])}"')
 
 
 def forecast_pairwise(fs: FeatureSet, model, season: int, team_ids) -> pd.DataFrame:
@@ -104,7 +113,7 @@ def main(argv=None) -> int:
     out = Path(args.out_dir or f"output/forecast_{season}")
 
     bracket = load_season_bracket(season)  # fail fast before the feature build
-    live = not (load_tourney_results().Season == season).any()
+    live = not is_over(load_tourney_results(), season)
     allowed = {a for a in args.allow.split(",") if a}
     sources = load_sources(season)
     problems = source_problems(sources, bracket.teams)

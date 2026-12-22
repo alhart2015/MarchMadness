@@ -21,6 +21,7 @@ import pandas as pd
 
 from src.config import data_path
 from src.pool.bracket_pool import Pool, reach
+from src.pool.entry import write_entries
 from src.pool.field import Field
 from src.pool.pick10 import (Rules, best_expected, entry_scores, expected_value, local_search,
                              sample_entries, team_points, team_seeds)
@@ -124,7 +125,7 @@ def main(argv=None) -> int:
                     print(f"  pool {n:3d} tau {tau:g} {tag:12s} {label(pk)}", flush=True)
     pd.set_option("display.width", 250)
     print(pd.DataFrame(rows).to_string(index=False))
-    pd.DataFrame(entries).to_csv(args.out_dir / "pick10.csv", index=False)
+    write_entries(args.out_dir, "pick10", {"pick10": pd.DataFrame(entries)}, vars(args))
     print(f"every pick: {args.out_dir}/pick10.csv")
     return 0
 

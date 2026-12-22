@@ -36,7 +36,10 @@ def bracket_sheet(field: Field, bracket: np.ndarray, names, seed_of: dict[int, s
     return out
 
 
-def write_inputs(out: Path, **inputs) -> None:
-    """Record what the entries in `out` were computed from."""
+def write_entries(out: Path, name: str, tables: dict[str, pd.DataFrame], inputs: dict) -> None:
+    """Write a finished run: each table as <key>.csv, and what they were all
+    computed from as <name>_inputs.json."""
     out.mkdir(parents=True, exist_ok=True)
-    (out / "inputs.json").write_text(json.dumps(inputs, indent=2, default=str) + "\n")
+    for key, table in tables.items():
+        table.to_csv(out / f"{key}.csv", index=False)
+    (out / f"{name}_inputs.json").write_text(json.dumps(inputs, indent=2, default=str) + "\n")

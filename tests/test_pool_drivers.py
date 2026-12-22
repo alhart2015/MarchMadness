@@ -7,6 +7,7 @@ import pytest
 
 from src.config import data_path
 from src.manifest import read_manifest, write_manifest
+from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS
 from src.pool import run_bracket, run_pick10
 
 
@@ -35,10 +36,11 @@ def _args(pairwise, out):
 
 def test_run_bracket_writes_every_pick(pairwise, tmp_path, capsys):
     out = tmp_path / "pool"
-    write_manifest(pairwise, 2025, input_problems={"massey_X": "gone"})
+    write_manifest(pairwise, 2025, seeds=[42], tune_trials=1, input_problems={"massey_X": "gone"})
     assert run_bracket.main(_args(pairwise, out)) == 0
     text = capsys.readouterr().out
     assert " over " in text and "WARNING made with massey_X" in text
+    assert "reduced run" in text
     files = sorted(p.name for p in out.glob("bracket_*.csv"))
     assert files == ["bracket_25_beaten.csv", "bracket_25_top1.csv", "bracket_25_top3.csv", "bracket_chalk.csv"]
     for name in files:
@@ -50,13 +52,14 @@ def test_run_bracket_writes_every_pick(pairwise, tmp_path, capsys):
         for before, after in zip(rounds, rounds[1:]):
             assert set(after["team_a"]) | set(after["team_b"]) == set(before["pick"])
         assert (sheet["region"] == "").sum() == 3
-    assert json.loads((out / "inputs.json").read_text())["forecast"]["season"] == 2025
+    assert json.loads((out / "bracket_inputs.json").read_text())["forecast"]["season"] == 2025
 
 
 def test_run_pick10_writes_entries(pairwise, tmp_path, capsys):
     out = tmp_path / "pool"
     assert run_pick10.main(_args(pairwise, out)) == 0
     assert "no manifest" in capsys.readouterr().out
+    assert (out / "pick10_inputs.json").exists() and not (out / "bracket_inputs.json").exists()
     entries = pd.read_csv(out / "pick10.csv")
     for _, e in entries.groupby(["pool", "tau", "pick"]):
         assert len(e) == 10 and e["team"].is_unique and e.loc[e.seed <= 4, "seed"].is_unique
@@ -65,6 +68,21 @@ def test_run_pick10_writes_entries(pairwise, tmp_path, capsys):
 def test_drivers_need_a_forecast(tmp_path):
     with pytest.raises(FileNotFoundError, match="predict_season"):
         run_bracket.main(_args(tmp_path / "none.csv", tmp_path))
+
+
+def test_default_forecast_must_be_a_production_run(tmp_path, monkeypatch, make_seeded_pairwise):
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "output" / "forecast_2025" / "pairwise.csv"
+    path.parent.mkdir(parents=True)
+    make_seeded_pairwise([2025]).to_csv(path, index=False)
+    with pytest.raises(ValueError, match="no manifest"):
+        run_bracket.main(["--season", "2025"])
+    write_manifest(path, 2025, seeds=[42], tune_trials=TUNE_TRIALS, input_problems={})
+    with pytest.raises(ValueError, match="reduced run"):
+        run_bracket.main(["--season", "2025"])
+    write_manifest(path, 2025, seeds=STAGE1_SEEDS, tune_trials=TUNE_TRIALS, input_problems={})
+    assert run_bracket.main(["--season", "2025"]) == 0
+    assert (tmp_path / "output" / "pool_2025" / "bracket_chalk.csv").exists()
 
 
 def test_manifest_rejects_another_forecast(pairwise, monkeypatch):

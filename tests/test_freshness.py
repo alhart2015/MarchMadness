@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from src.ingest.freshness import LAST_GAME_DAY, coverage_problems, source_problems
-from src.predict_season import check_inputs
+from src.predict_season import check_inputs, is_over
 
 FIELD = [1, 2, 3, 4]
 
@@ -66,9 +66,23 @@ def test_coverage_compares_with_recent_seasons():
 
 def test_live_forecast_stops_unless_allowed(capsys):
     problems = {"kenpom": "no rows", "vegas": "stops at day 100"}
-    with pytest.raises(ValueError, match="--allow vegas"):
+    with pytest.raises(ValueError, match='--allow "kenpom,vegas"'):
         check_inputs(problems, {"kenpom"}, live=True)
     check_inputs(problems, {"kenpom", "vegas"}, live=True)
     capsys.readouterr()
     check_inputs(problems, set(), live=False)
     assert capsys.readouterr().out.count("WARNING") == 2
+
+
+def test_allowing_a_source_allows_its_features():
+    check_inputs({"conf_tourney_wins": "0%"}, {"conf_tourney"}, live=True)
+    empty = {"kp_KADJ EM": "0%", "massey_COL": "0%"}
+    with pytest.raises(ValueError, match='--allow "kenpom,massey_COL"') as e:
+        check_inputs(empty, {"kenpom"}, live=True)
+    assert "kp_" not in str(e.value)
+    check_inputs(empty, {"kenpom", "massey_COL"}, live=True)
+
+
+def test_first_four_results_do_not_end_the_season():
+    assert not is_over(pd.DataFrame({"Season": [2025] * 67 + [2026] * 4}), 2026)
+    assert is_over(pd.DataFrame({"Season": [2025] * 67 + [2026] * 4}), 2025)
