@@ -18,6 +18,7 @@ from src.features.coach import day_to_round
 logger = logging.getLogger(__name__)
 
 MASSEY_SYSTEMS = ["POM", "SAG", "MOR", "WOL", "DOL", "COL", "RPI"]
+MAX_SNAPSHOT_AGE = 21  # days behind the season's newest ranking; an older one counts as missing (as asof.MAX_RANK_AGE)
 
 # First Four day in Kaggle's DayNum convention: everything from here on is
 # NCAA tournament.
@@ -111,11 +112,23 @@ def load_tourney_results(detailed: bool = False, extra_paths=None) -> pd.DataFra
     return pd.concat([base, *extras], ignore_index=True)
 
 
+def latest_rankings(massey: pd.DataFrame) -> pd.DataFrame:
+    """Each system's own latest pre-tournament snapshot of each season. The
+    systems do not all publish to the last day (in 2026 three stopped five days
+    before the others). One more than MAX_SNAPSHOT_AGE days behind the season's
+    newest is left out: it stopped publishing."""
+    massey = massey[massey["RankingDayNum"] < TOURNAMENT_START_DAYNUM]
+    day = massey["RankingDayNum"]
+    newest = massey.groupby("Season")["RankingDayNum"].transform("max")
+    own = massey.groupby(["Season", "SystemName"])["RankingDayNum"].transform("max")
+    return massey[(day == own) & (newest - own <= MAX_SNAPSHOT_AGE)].reset_index(drop=True)
+
+
 def load_raw_data() -> dict:
     """Load every raw table the stage-1 features need.
 
     Keys: reg_season, tourney, seeds, teams, conferences, spellings,
-    massey (target systems, latest snapshot per season), kenpom,
+    massey (target systems, each one's latest snapshot of the season), kenpom,
     conf_tourney, team_coaches. Every loader in this module reads paths
     from the repo's config.yaml, so one file decides which data is used.
     """
@@ -132,10 +145,7 @@ def load_raw_data() -> dict:
     chunks = [c[c["SystemName"].isin(MASSEY_SYSTEMS)]
               for c in pd.read_csv(mania / "MMasseyOrdinals.csv", chunksize=500_000)]
     massey = pd.concat(chunks, ignore_index=True)
-    max_days = massey.groupby("Season")["RankingDayNum"].max().reset_index()
-    max_days.columns = ["Season", "MaxDay"]
-    massey = massey.merge(max_days, on="Season")
-    data["massey"] = massey[massey["RankingDayNum"] == massey["MaxDay"]].drop(columns=["MaxDay"])
+    data["massey"] = latest_rankings(massey)
 
     data["kenpom"] = pd.read_csv(data_path("kenpom_csv"))
     data["conf_tourney"] = pd.read_csv(mania / "MConferenceTourneyGames.csv")
