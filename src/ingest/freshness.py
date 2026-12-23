@@ -51,9 +51,11 @@ def load_sources(season: int) -> dict[str, pd.DataFrame]:
 
 
 def last_days(sources: dict[str, pd.DataFrame]) -> dict[str, int | None]:
-    """Last pre-tournament day of each dated source (None: no rows)."""
+    """Last pre-tournament day of each dated source (None: no rows), and of
+    each ranking system as massey_<system>: they do not all stop together."""
     days = {"games": sources["games"]["DayNum"], "conf_tourney": sources["conf_tourney"]["DayNum"],
-            "massey": sources["massey"]["RankingDayNum"], "vegas": sources["vegas"]["day"]}
+            "massey": sources["massey"]["RankingDayNum"], "vegas": sources["vegas"]["day"],
+            **{f"massey_{s}": d for s, d in sources["massey"].groupby("SystemName")["RankingDayNum"]}}
     days = {k: d[d < TOURNAMENT_START_DAYNUM] for k, d in days.items()}
     return {k: int(d.max()) if len(d) else None for k, d in days.items()}
 
@@ -62,13 +64,13 @@ def source_problems(sources: dict[str, pd.DataFrame], field) -> dict[str, str]:
     """{source: why} for each source that is absent, stops early or, for KenPom (which
     has no dates), counts other games than the results do for the teams in
     `field`: fewer is an old file, more is one that includes the tournament."""
-    need = {"games": LAST_GAME_DAY, "conf_tourney": LAST_GAME_DAY, "vegas": LAST_GAME_DAY, "massey": MIN_MASSEY_DAY}
+    need = {"games": LAST_GAME_DAY, "conf_tourney": LAST_GAME_DAY, "vegas": LAST_GAME_DAY}
     problems = {}
     for name, day in last_days(sources).items():
         if day is None:
             problems[name] = "no rows for the season"
-        elif day < need[name]:
-            problems[name] = f"stops at day {day}, expected {need[name]} or later"
+        elif day < need.get(name, MIN_MASSEY_DAY):  # the rest are rankings
+            problems[name] = f"stops at day {day}, expected {need.get(name, MIN_MASSEY_DAY)} or later"
 
     games = sources["games"]
     played = pd.concat([games["WTeamID"], games["LTeamID"]]).value_counts()
