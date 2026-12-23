@@ -9,8 +9,9 @@ First Four winners' TeamIDs and that season's public picks. For a backtest on
 the LOSO frame: --season 2025 --pairwise output/pairwise_v8.csv.
 
 For each pool size, the bracket that maximizes P(first), P(top 3) and the
-share of entrants beaten, chosen on one set of simulations and reported on
-an independent one, next to the chalk bracket. Then each bracket's score in
+share of entrants beaten, next to the chalk bracket. Independent searches
+propose finalists for every size and goal; each goal takes the best of all of
+them on fresh simulations (near-ties go to the likelier champion), and the table reports on yet another set. Then each bracket's score in
 the real tournament and where that would have placed it in pools of
 simulated public entrants. Every bracket is written in full, 63 picks, to
 output/pool_S/bracket_<pool size>_<goal>.csv.
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import numpy as np
@@ -29,15 +31,19 @@ from src.config import data_path, predict_season, round_scoring
 from src.ingest.raw import load_tourney_results
 from src.manifest import read_manifest
 from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS
-from src.pool.bracket_pool import Pool, candidates, improve, scores, slot_points
+from src.pool.bracket_pool import Pool, candidates, choose, improve, reach, scores, slot_points
 from src.pool.entry import bracket_sheet, region_names, write_entries
 from src.pool.field import Field, build_field
 from src.pool.public import fit_strengths, load_public_picks, sample_brackets, shares
 
 SIZES = (25, 50, 100, 200)
 GOALS = ("top1", "top3", "beaten")
-N_SIMS = 10_000      # tournaments per simulation set
-N_OPPONENTS = 5_000  # public brackets per set, drawn into each pool
+N_SIMS = 10_000      # tournaments per block of simulations
+N_OPPONENTS = 5_000  # public brackets per block, the crowd opponents come from
+N_SEARCHES = 3       # independent searches, one block each
+N_CHAMPIONS = 3      # champions each search refines, per size and goal
+JUDGE_BLOCKS = 20    # blocks to choose among finalists, and as many to report
+THREADS = 8          # numpy releases the GIL; a block needs about 0.5 GB
 STRESS = (0.8, 1.25)  # the truth less and more confident than the model (logit scale)
 
 
@@ -132,10 +138,49 @@ def actual_bracket(field: Field, results: pd.DataFrame) -> np.ndarray | None:
     return out
 
 
-def simulation_set(field, q, points, rng):
-    winners = field.simulate(N_SIMS, rng)
-    opp = scores(sample_brackets(field, q, N_OPPONENTS, rng), winners, points)
-    return winners, {n: Pool.build(opp, n, rng) for n in SIZES}
+def simulation_set(field, q, points, rng, blocks: int = 1):
+    """Winners of blocks * N_SIMS tournaments, and the pool of each size over
+    them; every block has its own crowd of public brackets."""
+    def block(r):
+        winners = field.simulate(N_SIMS, r)
+        opp = scores(sample_brackets(field, q, N_OPPONENTS, r), winners, points)
+        return winners, Pool.build(opp, SIZES[0])
+    with ThreadPoolExecutor(THREADS) as ex:
+        winners, pools = zip(*ex.map(block, rng.spawn(blocks)))
+    pool = Pool.join(list(pools))
+    return np.concatenate(winners), {n: replace(pool, n=n) for n in SIZES}
+
+
+def finalists(field: Field, winners: np.ndarray, pools: dict[int, Pool], points: np.ndarray) -> np.ndarray:
+    """Brackets one search proposes: for every size and goal, the best
+    candidate of each of its N_CHAMPIONS best champions, with upsets added."""
+    cands = candidates(field, winners)
+    cand_scores = scores(np.stack([field.fill(f) for f in cands]), winners, points)
+    champ = np.array([max(f, key=f.get) for f in cands])
+
+    def refine(job):
+        n, goal = job
+        mean = pools[n].judge(goal)
+        judge = lambda b: float(mean(scores(b, winners, points)))
+        value = np.concatenate([mean(cand_scores[:, lo:lo + 128]) for lo in range(0, len(cands), 128)])
+        order = np.argsort(-value)
+        _, first = np.unique(champ[order], return_index=True)
+        return [improve(field, cands[i], judge)[1] for i in order[np.sort(first)[:N_CHAMPIONS]]]
+    with ThreadPoolExecutor(THREADS) as ex:
+        return np.concatenate([np.stack(b) for b in ex.map(refine, [(n, g) for n in SIZES for g in GOALS])])
+
+
+def choose_brackets(field: Field, q, points, rng) -> dict[tuple[int, str], np.ndarray]:
+    """The bracket for every (pool size, goal). All finalists compete for each,
+    so a bracket found for another goal or size wins if it is better."""
+    sets = [simulation_set(field, q, points, r) for r in rng.spawn(N_SEARCHES)]
+    chalk = field.fill()
+    final = np.unique(np.concatenate([chalk[None]] + [finalists(field, w, p, points) for w, p in sets]), axis=0)
+    base = int(np.flatnonzero((final == chalk).all(1))[0])
+    winners, pools = simulation_set(field, q, points, rng, JUDGE_BLOCKS)
+    ours = scores(final, winners, points)
+    title = reach(winners, field, 6)[final[:, -1]]
+    return {(n, g): final[choose(pools[n].values(ours, g), title, base)] for n in SIZES for g in GOALS}
 
 
 def tempered(field: Field, k: float) -> Field:
@@ -167,13 +212,11 @@ def main(argv=None) -> int:
     seeds = {t: s[1:3] for t, s in bracket.team_to_seed.items()}
 
     rng = np.random.default_rng(args.seed)
-    search_w, search = simulation_set(field, q, points, rng)
-    test_w, test = simulation_set(field, q, points, rng)
-    stress = {k: simulation_set(tempered(field, k), q, points, rng) for k in STRESS}
-    cands = candidates(field, search_w)
-    cand_brackets = np.stack([field.fill(f) for f in cands])
-    cand_scores = scores(cand_brackets, search_w, points)
-    print(f"{args.season}: {len(cands)} candidates; pool sizes {SIZES}; {N_SIMS} tournaments per set", flush=True)
+    best = choose_brackets(field, q, points, rng)
+    test_w, test = simulation_set(field, q, points, rng, JUDGE_BLOCKS)
+    stress = {k: simulation_set(tempered(field, k), q, points, rng, JUDGE_BLOCKS) for k in STRESS}
+    print(f"{args.season}: pool sizes {SIZES}; {N_SEARCHES} searches of {N_SIMS} tournaments; "
+          f"chosen, then reported, on {JUDGE_BLOCKS * N_SIMS} fresh ones", flush=True)
 
     truth = actual_bracket(field, results)
     if truth is not None:
@@ -184,11 +227,7 @@ def main(argv=None) -> int:
     rows, sheets = [], {}
     for n in SIZES:
         chosen = {"chalk": chalk}
-        for goal in GOALS:
-            judge_s = lambda s: search[n].metrics(s)[goal]
-            i = int(np.argmax([judge_s(cand_scores[:, k]) for k in range(len(cands))]))
-            _, best, _ = improve(field, cands[i], lambda b: judge_s(scores(b, search_w, points)))
-            chosen[f"best {goal}"] = best
+        chosen |= {f"best {goal}": best[n, goal] for goal in GOALS}
         for tag, b in chosen.items():
             m = test[n].metrics(scores(b, test_w, points))
             row = {"pool": n, "bracket": tag, **{k: round(v, 4) for k, v in m.items()},

@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from src.bracket.slots import load_season_bracket, slot_round
-from src.pool.bracket_pool import Pool, candidates, improve, reach, scores, slot_points
+from src.pool.bracket_pool import Pool, candidates, choose, improve, reach, scores, slot_points
 from src.pool.field import build_field
 from src.pool.public import fit_strengths, pick_rates, sample_brackets, shares
 
@@ -88,20 +88,64 @@ def test_scores(field):
     assert (scores(w[0], w[:1], pts) == 192).all()
     s = scores(w, w, pts)
     assert (np.diag(s) == 192).all() and (s <= 192).all()
+    b = field.simulate(20, np.random.default_rng(4))
+    assert np.array_equal(scores(b, w, pts), ((w[:, None] == b[None]) * pts).sum(2))
+    assert np.array_equal(scores(b, w, pts)[:, 3], scores(b[3], w, pts))
 
 
 def test_pool_placement():
     rng = np.random.default_rng(4)
     opp = rng.integers(1, 100, size=(1000, 500))
-    pool = Pool.build(opp, 25, rng)
+    pool = Pool.build(opp, 25)
     top = pool.metrics(np.full(1000, 150))
     assert top["top1"] == 1 and top["beaten"] == 1
     bottom = pool.metrics(np.zeros(1000, dtype=int))
     with pytest.raises(ValueError):
         pool.metrics(np.full(1000, -1))
     assert bottom["top1"] == 0 and bottom["beaten"] == 0
-    same = Pool.build(np.full((10, 5), 7), 25, rng).metrics(np.full(10, 7))
+    same = Pool.build(np.full((10, 5), 7), 25).metrics(np.full(10, 7))
     assert np.isclose(same["top1"], 1 / 25) and np.isclose(same["top3"], 3 / 25) and same["beaten"] == 0.5
+
+
+def test_exact_odds_match_drawn_pools():
+    """Against pools drawn one opponent at a time, ties split evenly."""
+    rng = np.random.default_rng(6)
+    n, draws = 6, 200_000
+    crowd = np.array([[3, 3, 4, 5, 5, 5, 6, 8]])
+    pool = Pool.build(crowd, n)
+    opp = crowd[0][rng.integers(0, 8, size=(draws, n - 1))]
+    for ours in (0, 3, 4, 5, 6, 7, 8, 9):
+        above, tied = (opp > ours).sum(1), (opp == ours).sum(1)
+        for k in (1, 3):
+            drawn = np.clip((k - above) / (tied + 1), 0, 1).mean()
+            assert abs(pool.values(np.array([ours]), f"top{k}")[0] - drawn) < 0.005
+        assert abs(pool.values(np.array([ours]), "beaten")[0] - (1 - (above + tied / 2) / (n - 1)).mean()) < 0.005
+    a, e = 3 / 8, 3 / 8  # below and tied with a score of 5
+    assert np.isclose(pool.values(np.array([5]), "top1")[0], ((a + e) ** n - a ** n) / (n * e))
+
+
+def test_pool_batches_and_joins():
+    rng = np.random.default_rng(7)
+    one, two = Pool.build(rng.integers(0, 20, (30, 40)), 10), Pool.build(rng.integers(0, 35, (20, 40)), 10)
+    both = Pool.join([one, two])
+    ours = rng.integers(0, 40, size=(50, 3))
+    for goal in ("top1", "top3", "beaten"):
+        v = both.values(ours, goal)
+        assert np.array_equal(v[:, 1], both.values(ours[:, 1], goal))
+        assert np.allclose(both.judge(goal)(ours), v.mean(0))
+        assert np.array_equal(v, np.concatenate([one.values(ours[:30], goal), two.values(ours[30:], goal)]))
+    with pytest.raises(ValueError, match="differ"):
+        Pool.join([one, Pool.build(np.ones((5, 40), dtype=int), 11)])
+
+
+def test_choose_prefers_the_likelier_champion_only_in_a_near_tie():
+    base, best = np.zeros(1000), np.full(1000, 0.100)
+    values = np.stack([base, best, best - 0.002, best - 0.02], axis=1)
+    assert choose(values) == 1
+    assert choose(values, prefer=np.array([0, 1, 2, 3])) == 2  # the third costs too much
+    assert choose(values, prefer=np.array([0, 2, 1, 3])) == 1
+    noisy = best + np.random.default_rng(8).normal(size=1000)
+    assert choose(np.stack([base, noisy, noisy.mean() + base - 1e-6], axis=1), prefer=np.array([0, 1, 2])) == 2
 
 
 def test_candidates_and_improve(field):
