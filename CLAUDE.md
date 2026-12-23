@@ -35,8 +35,10 @@ as a leak until shown otherwise.
   loss is the secondary model metric, not an irrelevant one.
 
 Honest baselines (locked env; v4 and Vegas over 22 seasons 2003-2025
-excl. 2020, v5 to v9 over 23 with 2026 -- on the 22 alone v8 is 0.5442,
-2075 pts; v8 on seeds 47-51: 0.5412, 2163 pts, ECE 0.021):
+excl. 2020, v5 to v9 over 23 with 2026 -- on the 22 alone v8 is 0.5443,
+2047 pts. v8 was rebuilt 2026-12-22 with 2026's missing Massey systems (#87);
+before that, like the v5-v7 and v9 rows, it was 0.5407, 2178 pts, and on seeds
+47-51 0.5412, 2163 pts, ECE 0.021):
 
 | Frame | Bracket pts | Tourney log loss | ECE |
 |---|---|---|---|
@@ -45,7 +47,7 @@ excl. 2020, v5 to v9 over 23 with 2026 -- on the 22 alone v8 is 0.5442,
 | Stage 1 "v5" (XGB + margin MLP; 23 seasons) | 2091 | 0.5432 (acc 71.1%) | 0.023 |
 | Stage 1 "v6" (v5 + pretrained network; 23 seasons) | 2156 | 0.5412 (acc 71.3%) | 0.020 |
 | Stage 1 "v7" (v6 + game-sequence network; 23 seasons) | 2170 | 0.5409 (acc 71.4%) | 0.020 |
-| **Stage 1 "v8" (`pairwise_v8.csv`, v7 + player rosters, production, 23 seasons)** | **2178** | **0.5407** (acc 71.2%) | 0.018 |
+| **Stage 1 "v8" (`pairwise_v8.csv`, v7 + player rosters, production, 23 seasons)** | **2150** | **0.5408** (acc 71.6%) | 0.012 |
 | Stage 1 "v9" (v8 + a spread per game; withdrawn 2026-12-17, no gain past-only) | 2198 | 0.5404 (acc 71.7%) | 0.022 |
 
 **Noise floor: ~90 brkt pts.** Changing only stage 1's random seed moved

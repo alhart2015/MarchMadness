@@ -33,8 +33,8 @@ inside each holdout, so no season is scored by a model tuned on it.
 | Without the pretrained network ("v5") | 1988 | 0.5463 (acc 70.9%) |
 | Without the game-sequence network ("v6") | 2053 | 0.5445 (acc 71.1%) |
 | Without player rosters ("v7") | 2067 | 0.5443 (acc 71.2%) |
-| **Model (production, "v8")** | **2075** | **0.5442** (acc 71.1%) |
-| Model, with 2026 (23 seasons) | 2178 | 0.5407 (acc 71.2%) |
+| **Model (production, "v8")** | **2047** | **0.5443** (acc 71.4%) |
+| Model, with 2026 (23 seasons) | 2150 | 0.5408 (acc 71.6%) |
 
 Bracket points use 1/2/4/8/16/32 per round for the chalk bracket.
 Differences under ~90 points are seed noise.

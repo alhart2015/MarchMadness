@@ -10,6 +10,15 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-22 -- Every Massey system's own latest snapshot (#87)
+
+Only rankings from the season's single latest day were kept, so 2026 lost COL,
+DOL and WOL (day 128; the others day 133). Each system now keeps its own latest
+snapshot, unless over 21 days behind the newest. v8 rebuilt: LOSO 0.54074 ->
+0.54075 (paired by season 0.00001, se 0.00030), brkt 2178 -> 2150 (2024 alone
+-31), ECE 0.018 -> 0.012: no real change. Only 2026's features differ, but
+every other holdout trains on 2026, so its tuned parameters moved too.
+
 ## Done 2026-12-17 -- Tournament XGB, leave-one-season-out against past-only
 
 XGB trained only on earlier seasons scored 0.0028 worse per tournament (se
