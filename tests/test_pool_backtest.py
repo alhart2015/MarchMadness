@@ -8,6 +8,7 @@ from src.config import data_path
 from src.experiments import pool_backtest as bt
 from src.ingest.raw import load_tourney_results
 from src.pool import run_bracket, run_pick10
+from src.pool.public import pick_rates
 
 
 @pytest.fixture
@@ -59,8 +60,19 @@ def test_logistic_recovers_the_weights():
     assert np.all(np.abs(k - [1.2, -0.4]) < 4 * se) and np.all(se < 0.05)
 
 
+def test_fit_public_recovers_a_public_made_from_its_own_features(monkeypatch, make_seeded_pairwise):
+    field, seeds, _ = bt.load_field(2025, make_seeded_pairwise([2025]), load_tourney_results())
+    ranks = bt.load_ranks()
+    features = bt.public_features(field, seeds, ranks)
+    coef = np.tile([-0.05, -0.8, -0.4, -0.2], (7, 1))
+    q = pick_rates(field, bt.public_strengths(coef, features))
+    monkeypatch.setattr(bt, "load_public_picks", lambda season: pd.DataFrame(q[:, 1:], field.teams, range(1, 7)))
+    got = pick_rates(field, bt.public_strengths(bt.fit_public([(field, seeds)], ranks), features))
+    np.testing.assert_allclose(got[:, 1:], q[:, 1:], atol=0.02)
+
+
 def test_sharpening_changes_only_the_last_two_rounds():
-    features, coef = np.random.default_rng(1).normal(size=(64, 5)), np.ones((7, 5))
+    features, coef = np.random.default_rng(1).normal(size=(64, 4)), np.ones((7, 4))
     s, t = (bt.public_strengths(coef, features, k) for k in (1.0, 2.0))
     np.testing.assert_allclose(s[:, :5], t[:, :5])
     np.testing.assert_allclose(s[:, 5:] ** 2, t[:, 5:])

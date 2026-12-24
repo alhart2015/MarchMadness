@@ -17,8 +17,9 @@ chance of a few percent. Three parts:
 
 Public picks exist only for 2025 and 2026, so the public is a stand-in for
 every season: strengths per round from seed, KenPom rank and AP rank, fitted
-on those two. It gives the most popular champion about 21% of brackets, the
-real public 28-31%; "top-heavy" sharpens the last two rounds to match.
+on those two. It gives the most popular champion 28-29% of brackets there, the
+real public 28-31%; "top-heavy" sharpens the last two rounds (34-35%), to show
+how much a more lopsided crowd matters.
 """
 from __future__ import annotations
 
@@ -99,25 +100,37 @@ def public_features(field, seeds, ranks: pd.Series) -> np.ndarray:
     if pom.isna().any():
         raise ValueError(f"{field.season}: no KenPom rank for {list(pom.index[pom.isna()])}")
     ap = ranks["AP"][field.season].reindex(field.teams).fillna(UNRANKED)
-    return np.c_[np.ones(len(seeds)), seeds, np.log(seeds), np.log(pom), np.log(ap)]
+    return np.c_[seeds, np.log(seeds), np.log(pom), np.log(ap)]
+
+
+def slot_teams(field) -> list[np.ndarray]:
+    """For each slot, the teams that can reach it."""
+    below = []
+    for j in range(len(field.slots)):
+        below.append(np.concatenate([[child] if is_team else below[child] for child, is_team in
+                                     ((field.left[j], field.left_team[j]), (field.right[j], field.right_team[j]))]))
+    return below
 
 
 def fit_public(fields: list, ranks: pd.Series) -> np.ndarray:
     """(7, features) weights of log pick strength per round, on the seasons
-    with public picks; teams count by how often they are picked."""
-    coef = np.zeros((7, 5))
+    with public picks; teams count by how often they are picked. Strengths
+    only compare teams that can meet, so every slot has its own offset."""
+    coef = np.zeros((7, 4))
     parts = []
     for field, seeds in fields:
         q = shares(field, load_public_picks(field.season))
-        parts.append((public_features(field, seeds, ranks), q, fit_strengths(field, q)))
+        parts.append((field, public_features(field, seeds, ranks), q, fit_strengths(field, q)))
     for r in range(1, 7):
         x, y, w = [], [], []
-        for f, q, s in parts:
-            weight = q[:, r] + 1e-4
-            logs = np.log(np.maximum(s[:, r], 1e-7))
-            y.append(logs - np.average(logs, weights=weight))  # strengths have no scale
-            x.append(np.c_[f[:, 0], f[:, 1:] - np.average(f[:, 1:], axis=0, weights=weight)])
-            w.append(np.sqrt(weight))
+        for field, f, q, s in parts:
+            slots = slot_teams(field)
+            for t in (slots[j] for j in np.flatnonzero(field.rounds == r)):
+                weight = q[t, r] + 1e-4
+                logs = np.log(np.maximum(s[t, r], 1e-7))
+                y.append(logs - np.average(logs, weights=weight))
+                x.append(f[t] - np.average(f[t], axis=0, weights=weight))
+                w.append(np.sqrt(weight))
         w = np.concatenate(w)
         coef[r] = np.linalg.lstsq(np.concatenate(x) * w[:, None], np.concatenate(y) * w, rcond=None)[0]
     return coef
