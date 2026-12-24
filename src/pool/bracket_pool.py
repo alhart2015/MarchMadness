@@ -85,15 +85,19 @@ class Pool:
         return cls(pools[0].n, pools[0].m, np.concatenate([pad(p.tied) for p in pools]),
                    np.concatenate([pad(p.above) for p in pools]))
 
-    def values(self, ours: np.ndarray, goal: str) -> np.ndarray:
+    def values(self, ours: np.ndarray, goal: str | tuple) -> np.ndarray:
         """Per tournament, for scores `ours` ((T,) or (T, brackets)): "topK",
-        the chance of a top-K finish with ties split evenly, or "beaten", the
-        expected share of opponents beaten (a tie counts half).
+        the chance of a top-K finish with ties split evenly; "beaten", the
+        expected share of opponents beaten (a tie counts half); or, for a tuple
+        of payouts for 1st, 2nd, ..., the expected winnings (ties share).
 
         With shares c of the crowd above us and e tied, breaking ties at random
         puts Binomial(n - 1, c + e U) opponents ahead, U uniform; integrating
         over U gives (G(c + e) - G(c)) / (n e), G(x) = E[min(Binomial(n, x), K)].
         For K = 1 that is ((a + e)^n - a^n) / (n e), a = the share below us."""
+        if isinstance(goal, tuple):  # winning p_k for place k: p_k - p_(k+1) for each top-k finish
+            return sum((pay - after) * self.values(ours, f"top{k}")
+                       for k, (pay, after) in enumerate(zip(goal, (*goal[1:], 0)), 1))
         if (ours < 0).any():
             raise ValueError("bracket scores cannot be negative")
         width = self.tied.shape[1]
@@ -107,7 +111,7 @@ class Pool:
         split = (capped[above + tied] - capped[above]) * self.m / (self.n * np.maximum(tied, 1))
         return np.where(tied > 0, split, below[above])
 
-    def judge(self, goal: str):
+    def judge(self, goal: str | tuple):
         """A fast scores -> mean of values(scores, goal), over tournaments, for
         a search that asks many times: one lookup table, built once."""
         t, width = self.tied.shape

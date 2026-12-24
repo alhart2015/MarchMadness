@@ -116,7 +116,7 @@ metrics. Other entry points: `ablate_stage1` (feature ablations) and
 `src.experiments.{run_pretrain,run_sequence,run_rosters,run_march,run_recent}` (closed
 experiments, each against the version before it). Pool picks: `python -m src.pool.run_bracket` (`src/pool/`, #45; reads `output/forecast_S/`, writes every pick to `output/pool_S/`;
 `docs/notes/2026-12-17-pool-bracket.md`); the pick-10 pool: `python -m src.pool.run_pick10`
-(`docs/notes/2026-12-17-pool-pick10.md`);
+(pool size and payouts from `pools.pick10` in `config.yaml`; `docs/notes/2026-12-17-pool-pick10.md`, `2026-12-24-pick10-real-entries.md`);
 how both search: `docs/notes/2026-12-22-pool-search.md`.
 
 ## Setup
@@ -155,7 +155,7 @@ how both search: `docs/notes/2026-12-22-pool-search.md`.
   row in `data/team_name_overrides.csv` (blank TeamID = not Division I).
   `Season` is the integer year the season ends.
 - **Config through `src/config.py`** (`data_path`, `first_season`,
-  `predict_season`, `round_scoring`); never hardcode data paths, seasons,
+  `predict_season`, `round_scoring`, `pool_config`); never hardcode data paths, seasons,
   or scoring weights. Model hyperparameters belong in code, not config.
 - **Experiments compare against a same-env baseline** and must beat the
   noise floor across seeds, not on one seed or one stage-1 frame.

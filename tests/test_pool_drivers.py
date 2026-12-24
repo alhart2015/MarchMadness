@@ -21,11 +21,10 @@ def pairwise(tmp_path, make_seeded_pairwise):
 
 @pytest.fixture(autouse=True)
 def small(monkeypatch):
+    monkeypatch.setattr(run_bracket, "SIZES", (25,))
     for m in (run_bracket, run_pick10):
-        monkeypatch.setattr(m, "SIZES", (25,))
         monkeypatch.setattr(m, "N_SIMS", 100)
         monkeypatch.setattr(m, "N_OPPONENTS", 100)
-    monkeypatch.setattr(run_pick10, "TAUS", (2.0,))
     if not data_path("public_picks").exists():
         pytest.skip("supplemental data missing")
 
@@ -58,11 +57,18 @@ def test_run_bracket_writes_every_pick(pairwise, tmp_path, capsys):
 def test_run_pick10_writes_entries(pairwise, tmp_path, capsys):
     out = tmp_path / "pool"
     assert run_pick10.main(_args(pairwise, out)) == 0
-    assert "no manifest" in capsys.readouterr().out
+    text = capsys.readouterr().out
+    assert "no manifest" in text and "ENTER: " in text
     assert (out / "pick10_inputs.json").exists() and not (out / "bracket_inputs.json").exists()
     entries = pd.read_csv(out / "pick10.csv")
-    for _, e in entries.groupby(["pool", "tau", "pick"]):
+    assert set(entries["pick"]) == {"best winnings", "best top1", "best top3", "max exp pts"}
+    for _, e in entries.groupby("pick"):
         assert len(e) == 10 and e["team"].is_unique and e.loc[e.seed <= 4, "seed"].is_unique
+
+
+def test_run_pick10_needs_more_entrants_than_paid_places(pairwise, tmp_path):
+    with pytest.raises(ValueError, match="paid places"):
+        run_pick10.main(_args(pairwise, tmp_path) + ["--entrants", "2"])
 
 
 def test_drivers_need_a_forecast(tmp_path):

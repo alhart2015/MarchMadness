@@ -2,7 +2,7 @@
 import pytest
 import yaml
 
-from src.config import ROOT, data_path, first_season, load_config, predict_season, round_scoring
+from src.config import ROOT, data_path, first_season, load_config, pool_config, predict_season, round_scoring
 
 
 def _write(tmp_path, cfg):
@@ -35,10 +35,20 @@ def test_missing_file(tmp_path):
         load_config(tmp_path / "nonexistent.yaml")
 
 
+def test_pool_config(tmp_path, sample_config):
+    with pytest.raises(ValueError, match="no pools.pick10"):
+        pool_config("pick10", load_config(_write(tmp_path, sample_config)))
+    sample_config["pools"] = {"pick10": {"entrants": 30, "payouts": [100, 40]}}
+    assert pool_config("pick10", load_config(_write(tmp_path, sample_config)))["entrants"] == 30
+
+
 @pytest.mark.parametrize("mutate, match", [
     (lambda c: c.pop("bracket"), "Missing required config section"),
     (lambda c: c["data"].pop("vegas_dir"), "Missing data paths"),
     (lambda c: c["seasons"].update(first_season=2027), "first_season must be before"),
+    (lambda c: c.update(pools={"p": {"payouts": [10]}}), "entrants must be"),
+    (lambda c: c.update(pools={"p": {"entrants": 9}}), "payouts must be"),
+    (lambda c: c.update(pools={"p": {"entrants": 9, "payouts": [5, 10]}}), "payouts must be"),
     (lambda c: c["bracket"].update(scoring=[1, 2, 4]), "6 positive values"),
     (lambda c: c["bracket"].update(scoring=[1, 2, 0, 8, 16, 32]), "6 positive values"),
 ])
