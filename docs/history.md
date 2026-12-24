@@ -10,6 +10,13 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-22 -- Pool search: exact odds, re-ranked finalists (#90)
+
+Pool odds are exact over the draw of opponents, and finalists of three searches
+are re-ranked on fresh simulations. P(first) lost to search noise: about 0.002
+-> 0.0001 on average; 2026's champion no longer depends on the seed.
+`docs/notes/2026-12-22-pool-search.md`.
+
 ## Done 2026-12-22 -- Every Massey system's own latest snapshot (#87)
 
 Only rankings from the season's single latest day were kept, so 2026 lost COL,

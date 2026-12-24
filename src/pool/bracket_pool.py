@@ -5,19 +5,20 @@ entrants from public pick shares. A bracket is judged by P(first), P(top k)
 (ties split evenly) and the share of entrants it beats. Candidates fix a
 champion, a runner-up and the other two Final Four teams and take the
 favorite everywhere else; a greedy pass then tries early-round upsets.
-Brackets are chosen on one set of simulations and reported on another, so
-the choice does not flatter itself.
+Several searches, each on its own simulations, propose finalists; a larger
+fresh set picks among them and another reports the winner, so the choice does
+not flatter itself.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import product
+from math import comb
 
 import numpy as np
 
 from src.pool.field import Field
-
-CHUNK = 512
 
 
 def slot_points(field: Field, scoring) -> np.ndarray:
@@ -27,51 +28,117 @@ def slot_points(field: Field, scoring) -> np.ndarray:
 
 def scores(brackets: np.ndarray, winners: np.ndarray, points: np.ndarray) -> np.ndarray:
     """(T, k) points of k brackets in T tournaments ((T,) for one bracket)."""
-    one = brackets.ndim == 1
-    b = np.atleast_2d(brackets)
-    out = np.zeros((len(winners), len(b)), dtype=np.int32)
-    for j in range(winners.shape[1]):
-        for lo in range(0, len(b), CHUNK):
-            out[:, lo:lo + CHUNK] += points[j] * (winners[:, j, None] == b[None, lo:lo + CHUNK, j])
-    return out[:, 0] if one else out
+    if brackets.ndim == 1:
+        return ((winners == brackets) @ points.astype(np.int32)).astype(np.int32)
+    # A matrix product over the (slot, team) pairs the brackets pick; float32
+    # holds these small integers exactly.
+    slots = np.arange(winners.shape[1])
+    n = int(max(winners.max(), brackets.max())) + 1
+    code = lambda x: slots * n + x
+    column = np.full(len(slots) * n, -1)
+    used = np.unique(code(brackets))
+    column[used] = np.arange(len(used))
+    picked = np.zeros((len(brackets), len(used)), dtype=np.float32)
+    picked[np.arange(len(brackets))[:, None], column[code(brackets)]] = points
+    won = np.zeros((len(winners), len(slots) * n), dtype=np.float32)
+    won[np.arange(len(winners))[:, None], code(winners)] = 1
+    return (won[:, used] @ picked.T).astype(np.int32)
+
+
+@lru_cache(maxsize=None)
+def _place_tables(n: int, m: int, k: int) -> tuple[np.ndarray, np.ndarray]:
+    """For x = 0/m .. m/m: E[min(Binomial(n, x), k)] and P(Binomial(n - 1, x) < k)."""
+    x = np.arange(m + 1) / m
+    pmf = lambda size, i: comb(size, i) * x ** i * (1 - x) ** (size - i)
+    capped = k - sum((k - i) * pmf(n, i) for i in range(min(k, n + 1)))
+    below = sum(pmf(n - 1, i) for i in range(min(k, n)))
+    return capped, below
 
 
 @dataclass
 class Pool:
-    """For each simulated tournament, how many of the N - 1 opponents score
-    each total: enough to place any bracket of ours."""
+    """A pool of n: us and n - 1 opponents drawn independently from a crowd of
+    m simulated entrants. Holds, for each simulated tournament, how many of
+    the crowd score each total; the odds over the draw of opponents are exact."""
     n: int
-    hist: np.ndarray     # (T, S + 1) opponents scoring exactly s
-    above: np.ndarray    # (T, S + 1) opponents scoring more than s
+    m: int
+    tied: np.ndarray     # (T, S + 1) of the crowd scoring exactly s
+    above: np.ndarray    # (T, S + 1) of the crowd scoring more than s
 
     @classmethod
-    def build(cls, opp_scores: np.ndarray, n: int, rng: np.random.Generator) -> "Pool":
+    def build(cls, opp_scores: np.ndarray, n: int) -> "Pool":
+        """`opp_scores`: (T, m) nonnegative integer scores of the crowd."""
         t, m = opp_scores.shape
-        who = rng.integers(0, m, size=(t, n - 1))
-        drawn = np.take_along_axis(opp_scores, who, axis=1)
-        top = int(opp_scores.max()) + 1
-        hist = np.zeros((t, top + 1), dtype=np.int32)
-        np.add.at(hist, (np.repeat(np.arange(t), n - 1), drawn.ravel()), 1)
-        above = np.cumsum(hist[:, ::-1], axis=1)[:, ::-1] - hist
-        return cls(n, hist, above)
+        width = int(opp_scores.max()) + 1
+        cell = (np.arange(t)[:, None] * width + opp_scores).ravel()
+        tied = np.bincount(cell, minlength=t * width).reshape(t, width).astype(np.int32)
+        above = np.cumsum(tied[:, ::-1], axis=1, dtype=np.int32)[:, ::-1] - tied
+        return cls(n, m, tied, above)
 
-    def place(self, ours: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """(opponents above, opponents tied) per tournament."""
+    @classmethod
+    def join(cls, pools: list["Pool"]) -> "Pool":
+        """The tournaments of several pools of one size, each with its own crowd."""
+        if len({(p.n, p.m) for p in pools}) != 1:
+            raise ValueError("pools differ in size or crowd")
+        width = max(p.tied.shape[1] for p in pools)
+        pad = lambda a: np.pad(a, ((0, 0), (0, width - a.shape[1])))
+        return cls(pools[0].n, pools[0].m, np.concatenate([pad(p.tied) for p in pools]),
+                   np.concatenate([pad(p.above) for p in pools]))
+
+    def values(self, ours: np.ndarray, goal: str) -> np.ndarray:
+        """Per tournament, for scores `ours` ((T,) or (T, brackets)): "topK",
+        the chance of a top-K finish with ties split evenly, or "beaten", the
+        expected share of opponents beaten (a tie counts half).
+
+        With shares c of the crowd above us and e tied, breaking ties at random
+        puts Binomial(n - 1, c + e U) opponents ahead, U uniform; integrating
+        over U gives (G(c + e) - G(c)) / (n e), G(x) = E[min(Binomial(n, x), K)].
+        For K = 1 that is ((a + e)^n - a^n) / (n e), a = the share below us."""
         if (ours < 0).any():
             raise ValueError("bracket scores cannot be negative")
-        s = np.minimum(ours, self.hist.shape[1] - 1)
-        rows = np.arange(len(ours))
-        above = np.where(ours >= self.hist.shape[1], 0, self.above[rows, s])
-        tied = np.where(ours >= self.hist.shape[1], 0, self.hist[rows, s])
-        return above, tied
+        width = self.tied.shape[1]
+        s = np.minimum(ours, width - 1)
+        rows = np.arange(len(ours)).reshape((-1,) + (1,) * (ours.ndim - 1))
+        above = np.where(ours >= width, 0, self.above[rows, s])
+        tied = np.where(ours >= width, 0, self.tied[rows, s])
+        if goal == "beaten":
+            return (self.m - above - tied / 2) / self.m
+        capped, below = _place_tables(self.n, self.m, int(goal.removeprefix("top")))
+        split = (capped[above + tied] - capped[above]) * self.m / (self.n * np.maximum(tied, 1))
+        return np.where(tied > 0, split, below[above])
 
-    def metrics(self, ours: np.ndarray, ks=(1, 3)) -> dict[str, float]:
-        """P(top k) for each k, ties split evenly, and the mean share of
-        opponents beaten (a tie counts half)."""
-        above, tied = self.place(ours)
-        out = {f"top{k}": float(np.clip((k - above) / (tied + 1), 0, 1).mean()) for k in ks}
-        out["beaten"] = float(((self.n - 1 - above - tied + tied / 2) / (self.n - 1)).mean())
-        return out
+    def judge(self, goal: str):
+        """A fast scores -> mean of values(scores, goal), over tournaments, for
+        a search that asks many times: one lookup table, built once."""
+        t, width = self.tied.shape
+        table = self.values(np.broadcast_to(np.arange(width + 1), (t, width + 1)), goal).ravel()
+        start = np.arange(t) * (width + 1)
+
+        def mean(ours: np.ndarray):
+            if (ours < 0).any():
+                raise ValueError("bracket scores cannot be negative")
+            at = start.reshape((-1,) + (1,) * (ours.ndim - 1)) + np.minimum(ours, width)
+            return table.take(at, mode="clip").mean(0)
+        return mean
+
+    def metrics(self, ours: np.ndarray, goals=("top1", "top3", "beaten")) -> dict[str, float]:
+        """Mean of values() over tournaments, for one bracket's (T,) scores."""
+        return {g: float(self.values(ours, g).mean()) for g in goals}
+
+
+def choose(values: np.ndarray, prefer: np.ndarray | None = None, baseline: int = 0,
+           give_up: float = 0.03) -> int:
+    """Index of the best column of (T, k) per-tournament values. With `prefer`
+    (k,), near-ties go to the most preferred column: those within one paired
+    standard error of the best, or costing at most `give_up` of the best's gain
+    over column `baseline`."""
+    mean = values.mean(0)
+    best = int(np.argmax(mean))
+    if prefer is None:
+        return best
+    noise = np.array([(values[:, best] - values[:, i]).std() for i in range(len(mean))]) / np.sqrt(len(values))
+    close = np.flatnonzero(mean[best] - mean <= np.maximum(noise, give_up * (mean[best] - mean[baseline])))
+    return int(max(close, key=lambda i: (prefer[i], mean[i])))
 
 
 def regions(field: Field) -> dict[int, int]:

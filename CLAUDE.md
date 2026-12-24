@@ -116,7 +116,8 @@ metrics. Other entry points: `ablate_stage1` (feature ablations) and
 `src.experiments.{run_pretrain,run_sequence,run_rosters,run_march,run_recent}` (closed
 experiments, each against the version before it). Pool picks: `python -m src.pool.run_bracket` (`src/pool/`, #45; reads `output/forecast_S/`, writes every pick to `output/pool_S/`;
 `docs/notes/2026-12-17-pool-bracket.md`); the pick-10 pool: `python -m src.pool.run_pick10`
-(`docs/notes/2026-12-17-pool-pick10.md`).
+(`docs/notes/2026-12-17-pool-pick10.md`);
+how both search: `docs/notes/2026-12-22-pool-search.md`.
 
 ## Setup
 
