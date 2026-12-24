@@ -124,12 +124,22 @@ def test_exact_odds_match_drawn_pools():
     assert np.isclose(pool.values(np.array([5]), "top1")[0], ((a + e) ** n - a ** n) / (n * e))
 
 
+def test_expected_winnings():
+    pool = Pool.build(np.array([[2, 4, 4, 6]] * 3), 5)
+    ours = np.array([1, 4, 9])
+    odds = [pool.values(ours, f"top{k}") for k in (1, 2, 3)]
+    assert np.allclose(pool.values(ours, (100, 50, 10)), 50 * odds[0] + 40 * odds[1] + 10 * odds[2])
+    assert pool.values(ours, (100, 50, 10))[2] == 100  # always first
+    # everyone tied: the pot is shared by all five
+    assert np.allclose(Pool.build(np.full((1, 4), 7), 5).values(np.array([7]), (100, 50, 10)), 160 / 5)
+
+
 def test_pool_batches_and_joins():
     rng = np.random.default_rng(7)
     one, two = Pool.build(rng.integers(0, 20, (30, 40)), 10), Pool.build(rng.integers(0, 35, (20, 40)), 10)
     both = Pool.join([one, two])
     ours = rng.integers(0, 40, size=(50, 3))
-    for goal in ("top1", "top3", "beaten"):
+    for goal in ("top1", "top3", "beaten", (90, 30, 5)):
         v = both.values(ours, goal)
         assert np.array_equal(v[:, 1], both.values(ours[:, 1], goal))
         assert np.allclose(both.judge(goal)(ours), v.mean(0))

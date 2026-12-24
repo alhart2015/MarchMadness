@@ -10,6 +10,14 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-24 -- Pick-10 opponents checked against real entries (#92)
+
+258 real entries. Opponents now value teams halfway between public and model,
+and the pick maximizes expected winnings. The pick is about as good as before
+(P(first) 0.055-0.062 against the real entrants, average 0.016), but the odds
+the tool reports are 8-33% too high instead of 90-98%.
+`docs/notes/2026-12-24-pick10-real-entries.md`.
+
 ## Done 2026-12-22 -- Pool search: exact odds, re-ranked finalists (#90)
 
 Pool odds are exact over the draw of opponents, and finalists of three searches

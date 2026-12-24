@@ -51,6 +51,16 @@ def _validate(config: dict[str, Any]) -> None:
     scoring = config["bracket"]["scoring"]
     if len(scoring) != N_ROUNDS or any(p <= 0 for p in scoring):
         raise ValueError(f"bracket.scoring needs {N_ROUNDS} positive values, got {scoring}")
+    for name, pool in (config.get("pools") or {}).items():
+        _validate_pool(name, pool)
+
+
+def _validate_pool(name: str, pool: dict[str, Any]) -> None:
+    payouts = pool.get("payouts") or []
+    if not isinstance(pool.get("entrants"), int) or pool["entrants"] < 2:
+        raise ValueError(f"pools.{name}.entrants must be an integer of 2 or more")
+    if not payouts or len(payouts) > pool["entrants"] or min(payouts) <= 0 or sorted(payouts, reverse=True) != payouts:
+        raise ValueError(f"pools.{name}.payouts must be positive and descending, one per paid place, got {payouts}")
 
 
 def data_path(key: str, config: dict[str, Any] | None = None) -> Path:
@@ -72,6 +82,14 @@ def first_season(config: dict[str, Any] | None = None) -> int:
 
 def predict_season(config: dict[str, Any] | None = None) -> int:
     return int((config or load_config())["seasons"]["predict_season"])
+
+
+def pool_config(name: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """pools.<name>: `entrants` (us included) and `payouts` for 1st, 2nd, ..."""
+    pools = (config or load_config()).get("pools") or {}
+    if name not in pools:
+        raise ValueError(f"config.yaml has no pools.{name}")
+    return pools[name]
 
 
 def round_scoring(config: dict[str, Any] | None = None) -> list[int]:

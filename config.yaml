@@ -28,3 +28,10 @@ seasons:
 
 bracket:
   scoring: [1, 2, 4, 8, 16, 32]   # points per correct pick, R64 .. championship
+
+# The pools being entered. Payouts are dollars for 1st, 2nd, ...; update both
+# numbers each year if the pool changes size.
+pools:
+  pick10:
+    entrants: 62                       # playing for money, us included (2026)
+    payouts: [340, 160, 70, 30, 10]    # 2026
