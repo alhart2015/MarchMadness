@@ -9,6 +9,10 @@ Public picks (`Public Picks.csv`) exist for 2025 and, since 2026-12-20, 2026. Pr
 frame. 10,000 tournaments to choose on, 10,000 others to report on; 5,000
 public brackets per set drawn into each pool. Runs in about 30 s.
 
+Update 2026-12-24: the searches have changed (#90), and the results tables below
+are superseded by those in `2026-12-24-pool-backtest.md`, which show the truth
+both less and more confident than the model.
+
 ## Where the edge comes from (2025)
 
 | Team | Model P(champion) | Public picked champion | Model P(F4) | Public F4 |

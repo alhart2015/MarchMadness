@@ -10,6 +10,15 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-24 -- Pool picks replayed on 23 real tournaments (#91)
+
+Against a stand-in public, the N=25 bracket won 0.19-0.24 (average entrant
+0.04). Its gain over chalk is not shown either way (+0.055 to +0.089, se 0.060),
+nor is any other pool's; confirming it would take 300 or more seasons. The
+model's log odds have slope 1.10 (se 0.08): not overconfident. The claimed gain
+stays positive with the truth at x0.8 and x1.25.
+`docs/notes/2026-12-24-pool-backtest.md`.
+
 ## Done 2026-12-24 -- Pick-10 opponents checked against real entries (#92)
 
 258 real entries. Opponents now value teams halfway between public and model,
