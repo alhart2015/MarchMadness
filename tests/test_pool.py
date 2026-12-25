@@ -8,8 +8,9 @@ import pytest
 from src.bracket.slots import SeasonBracket, load_season_bracket, slot_round
 from src.pool.bracket_pool import Pool, candidates, choose, improve, reach, scores, slot_points
 from src.pool.field import build_field
-from src.pool.public import (credit_opening_winners, fit_strengths, load_public_picks, pick_rates, sample_brackets,
-                             shares, slot_teams, team_names)
+from src.pool.pick10 import team_seeds
+from src.pool.public import (check_typing, credit_opening_winners, fit_strengths, load_public_picks, pick_rates,
+                             sample_brackets, shares, slot_teams, team_names)
 
 SCORING = [1, 2, 4, 8, 16, 32]
 
@@ -240,9 +241,41 @@ def test_public_picks_typed_wrong_are_caught(field):
 
 
 def test_opening_round_picks_belong_to_the_winner():
-    picks = pd.DataFrame({1: [0.1, 0.2, 0.3]}, index=[11, 21, 22])
+    picks = pd.DataFrame({1: [0.1, 0.2, 0.3], 2: [0.0, 0.1, np.nan]}, index=[11, 21, 22])
     got = credit_opening_winners(picks, [("X16", 11, 12), ("Y16", 21, 22)], {"X16": 12, "Y16": 22})
-    assert got[1].to_dict() == {12: 0.1, 21: 0.2, 22: 0.3}
+    assert got[1].to_dict() == pytest.approx({12: 0.1, 22: 0.5})  # alone, or added to the winner's own
+    assert got[2].to_dict() == pytest.approx({12: 0.0, 22: 0.1})
+
+
+def _even_public(field):
+    """Shares by strength of seed: consistent, better seeds picked more."""
+    s = np.exp(-0.2 * np.repeat(np.arange(32), 2) - 2.0 * np.tile([0, 1], 32))[:, None] * np.ones((1, 7))
+    return pd.DataFrame(pick_rates(field, s)[:, 1:], index=field.teams, columns=range(1, 7))
+
+
+def test_opening_round_loser_may_be_missing_from_the_first_game(field, capsys):
+    q = _even_public(field)
+    team = int(field.teams[1])
+    q.loc[int(field.teams[0]), 1] -= 0.15
+    with pytest.raises(ValueError, match="R64 of"):
+        shares(field, q)
+    got = shares(field, q, opening=[team])
+    assert "opening-round loser" in capsys.readouterr().out and got[:2, 1].sum() == pytest.approx(1)
+
+
+def test_swapped_rows_are_caught(field, season):
+    seeds = team_seeds(field, season)
+    even = _even_public(field)
+    check_typing(field, shares(field, even), seeds)
+    j = next(j for j in np.flatnonzero(field.rounds == 1) if {seeds[field.left[j]], seeds[field.right[j]]} == {1, 16})
+    pair = [int(field.teams[i]) for i in (field.left[j], field.right[j])]
+    rows, column = even.copy(), even.copy()
+    rows.loc[pair] = even.loc[pair[::-1]].to_numpy()
+    column.loc[pair, 1] = even.loc[pair[::-1], 1].to_numpy()
+    with pytest.raises(ValueError, match="is picked over"):
+        check_typing(field, shares(field, rows), seeds)
+    with pytest.raises(ValueError, match="larger share in R32 than in R64"):
+        check_typing(field, shares(field, column), seeds)
 
 
 def test_template_can_be_filled_in_and_read_back(tmp_path, field, season):

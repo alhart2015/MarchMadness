@@ -37,8 +37,8 @@ from src.pool.bracket_pool import Pool, candidates, choose, improve, reach, scor
 from src.pool.entry import bracket_sheet, region_names, write_entries
 from src.pool.field import Field, build_field
 from src.pool.pick10 import team_seeds
-from src.pool.public import (credit_opening_winners, fit_strengths, load_public_picks, sample_brackets, shares,
-                             team_names, team_resolver)
+from src.pool.public import (check_typing, credit_opening_winners, fit_strengths, load_public_picks, sample_brackets,
+                             shares, team_names, team_resolver)
 
 SIZES = (25, 50, 100, 200)
 GOALS = ("top1", "top3", "beaten")
@@ -156,7 +156,10 @@ def public_shares(args, bracket, field: Field, results) -> tuple[np.ndarray, str
         listed = path.exists() and (pd.read_csv(path)["YEAR"] == args.season).any()
         if listed or args.public_picks or not args.provisional:
             picks = load_public_picks(args.season, path)
-            return shares(field, credit_opening_winners(picks, opening_games(bracket), args.opening_winners)), str(path)
+            picks = credit_opening_winners(picks, opening_games(bracket), args.opening_winners)
+            q = shares(field, picks, args.opening_winners.values())
+            check_typing(field, q, team_seeds(field, bracket))
+            return q, str(path)
     known = []
     for s in standin.PUBLIC_SEASONS:
         if s == args.season:

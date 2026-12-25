@@ -20,6 +20,7 @@ from src.pool.field import Field
 
 ROUND_COLS = ["R64", "R32", "S16", "E8", "F4", "FINALS"]
 MIN_SHARE_SUM, MAX_SHARE_SUM = 0.9, 1.05  # over the teams that can win one game; 0.96-1.00 in 2025 and 2026
+SHARE_RISE = 0.005  # rounding, and shares rescaled per game
 
 
 def team_names() -> dict[int, str]:
@@ -49,15 +50,32 @@ def load_public_picks(season: int, path: Path | None = None) -> pd.DataFrame:
 
 
 def credit_opening_winners(picks: pd.DataFrame, games, winners: dict[str, int]) -> pd.DataFrame:
-    """Brackets pick the winner of an opening-round game before knowing it, so
-    a row listed under the loser alone belongs to the winner. games: (slot,
+    """Entrants pick an opening-round pair before knowing who wins it, so the
+    loser's row, if there is one, is added to the winner's. games: (slot,
     team, team) of the opening round."""
-    rename = {}
-    for slot, a, b in games:
-        loser = b if winners[slot] == a else a
-        if winners[slot] not in picks.index and loser in picks.index:
-            rename[loser] = winners[slot]
-    return picks.rename(index=rename)
+    rename = {b if winners[slot] == a else a: winners[slot] for slot, a, b in games}
+    return picks.rename(index=rename).groupby(level=0).sum(min_count=1)
+
+
+def check_typing(field: Field, q: np.ndarray, seeds: np.ndarray) -> None:
+    """Mistakes the sums cannot show, such as two teams' rows swapped. Raises
+    if a team is picked more often to win a round than the round before, or a
+    team seeded 13 or worse more often than its first opponent; only warns
+    about smaller seed upsets, which the public can mean."""
+    name = team_names()
+    label = lambda i: f"{name[int(field.teams[i])]} ({seeds[i]})"
+    wrong = [f"{label(i)} has a larger share in {ROUND_COLS[r]} than in {ROUND_COLS[r - 1]}"
+             for i, r in zip(*np.nonzero(q[:, 2:] > q[:, 1:-1] + SHARE_RISE)) for r in [r + 1]]
+    for j in np.flatnonzero(field.rounds == 1):
+        good, bad = sorted((field.left[j], field.right[j]), key=lambda i: seeds[i])
+        if q[bad, 1] > q[good, 1] and seeds[bad] - seeds[good] >= 5:
+            what = f"{label(bad)} is picked over {label(good)} in {ROUND_COLS[0]}"
+            if seeds[bad] >= 13:
+                wrong.append(what)
+            else:
+                print(f"WARNING public picks: {what}; check that the rows are not swapped")
+    if wrong:
+        raise ValueError("public picks look mistyped: " + "; ".join(wrong))
 
 
 def slot_teams(field) -> list[np.ndarray]:
@@ -69,9 +87,11 @@ def slot_teams(field) -> list[np.ndarray]:
     return below
 
 
-def shares(field: Field, picks: pd.DataFrame) -> np.ndarray:
+def shares(field: Field, picks: pd.DataFrame, opening=()) -> np.ndarray:
     """(64, 7) share of brackets picking each team to win round r (column r;
-    column 0 unused). Raises unless every main-draw team has a row."""
+    column 0 unused). Raises unless every main-draw team has a row.
+    opening: TeamIDs that came through the opening round. Their first game may
+    fall short of 1, by the brackets that picked the team they beat."""
     missing = [int(t) for t in field.teams if t not in picks.index]
     if missing:
         raise ValueError(f"no public picks for teams {missing}")
@@ -85,7 +105,10 @@ def shares(field: Field, picks: pd.DataFrame) -> np.ndarray:
     for j, t in enumerate(slot_teams(field)):
         r = field.rounds[j]
         total = q[t, r].sum()
-        if not MIN_SHARE_SUM <= total <= MAX_SHARE_SUM:
+        if r == 1 and 0 < total < MIN_SHARE_SUM and np.isin(field.teams[t], list(opening)).any():
+            print(f"WARNING public picks: {ROUND_COLS[0]} of {' v '.join(team_names()[int(x)] for x in field.teams[t])} "
+                  f"sums to {total:.1%}; right only if the missing part was for the opening-round loser")
+        elif not MIN_SHARE_SUM <= total <= MAX_SHARE_SUM:
             wrong.append((ROUND_COLS[r - 1], field.teams[t], total))
         q[t, r] /= total
     if wrong:

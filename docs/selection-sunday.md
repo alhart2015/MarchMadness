@@ -97,9 +97,10 @@ Best first:
        python -m src.pool.public_template     # writes data/raw/public_picks_2027.csv
 
    64 rows of six percentages, by region, first-round opponents together. An Opening Round pair has one
-   row; enter what ESPN shows for the pair. The pool commands stop if the shares
-   of any game do not sum to about 100% and name the teams, so most typing
-   errors are caught. Claude can fill it in from the page's pasted text or
+   row; enter what ESPN shows for the pair. The pool commands stop and name the
+   teams if a game's shares do not sum to about 100%, a team gains share from one
+   round to the next, or a 13 seed or worse is picked over its first opponent.
+   Read any WARNING lines. A swap of two evenly matched teams is not caught. Claude can fill it in from the page's pasted text or
    screenshots.
 3. `--public-picks stand-in`. The last resort. In tests on 2025 and 2026 it never
    did worse than chalk, but kept anywhere from a quarter to nearly all of the
