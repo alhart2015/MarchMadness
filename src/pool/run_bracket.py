@@ -1,11 +1,12 @@
 """Pool brackets for a season with public picks (2025, 2026).
 
     python -m src.pool.run_bracket [--season S] [--pairwise PATH]
-        [--first-four ID,ID,ID,ID] [--public-picks PATH] [--out-dir DIR]
+        [--first-four WINNER,WINNER,...] [--public-picks PATH] [--provisional] [--out-dir DIR]
 
 Defaults: config's predict_season and its forecast, output/forecast_S/
 pairwise.csv, whose manifest is checked. Before the results are in, give the
-First Four winners' TeamIDs and that season's public picks. For a backtest on
+opening-round winners and that season's public picks, or --provisional while
+either is unknown (docs/selection-sunday.md). For a backtest on
 the LOSO frame: --season 2025 --pairwise output/pairwise_v8.csv.
 
 For each pool size, the bracket that maximizes P(first), P(top 3) and the
@@ -31,10 +32,13 @@ from src.config import data_path, predict_season, round_scoring
 from src.ingest.raw import load_tourney_results
 from src.manifest import read_manifest
 from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS
+from src.pool import standin
 from src.pool.bracket_pool import Pool, candidates, choose, improve, reach, scores, slot_points
 from src.pool.entry import bracket_sheet, region_names, write_entries
 from src.pool.field import Field, build_field
-from src.pool.public import fit_strengths, load_public_picks, sample_brackets, shares
+from src.pool.pick10 import team_seeds
+from src.pool.public import (check_typing, credit_opening_winners, fit_strengths, load_public_picks, sample_brackets,
+                             shares, team_names, team_resolver)
 
 SIZES = (25, 50, 100, 200)
 GOALS = ("top1", "top3", "beaten")
@@ -47,29 +51,39 @@ THREADS = 8          # numpy releases the GIL; a block needs about 0.5 GB
 STRESS = (0.8, 1.25)  # the truth less and more confident than the model (logit scale)
 
 
-def first_four_winners(bracket, results: pd.DataFrame, given=None) -> dict[str, int]:
-    """Winner TeamID of each First Four slot: from `given` (winner TeamIDs, for
-    a season whose results are not in the bundle yet) or from `results`."""
-    ff = [(slot, bracket.seed_to_team[strong], bracket.seed_to_team[weak])
-          for slot, strong, weak in bracket.games if slot_round(slot) == 0]
-    if given is not None:
-        given = [int(t) for t in given]
-        out = {slot: t for slot, a, b in ff for t in given if t in (a, b)}
-        unknown = set(given) - set(out.values())
-        if unknown or len(out) != len(ff) or len(given) != len(ff):
-            raise ValueError(f"--first-four needs one winner per First Four game "
-                             f"{[(slot, a, b) for slot, a, b in ff]}, got {given}")
-        return out
+def opening_games(bracket) -> list[tuple[str, int, int]]:
+    """(slot, team, team) of every game before the round of 64: the First Four
+    (4 games), from 2027 the Opening Round (12)."""
+    return [(slot, bracket.seed_to_team[strong], bracket.seed_to_team[weak])
+            for slot, strong, weak in bracket.games if slot_round(slot) == 0]
+
+
+def first_four_winners(bracket, results: pd.DataFrame, given=None, favorite=None) -> dict[str, int]:
+    """Winner TeamID of each opening-round slot: from `given` (winner TeamIDs, for
+    a season whose results are not in the bundle yet) or from `results`. With
+    `favorite` (a, b) -> TeamID, games neither covers take that team: provisional."""
+    ff = opening_games(bracket)
+    given = [int(t) for t in given or []]
+    out = {slot: t for slot, a, b in ff for t in given if t in (a, b)}
+    if set(given) - set(out.values()) or len(out) != len(given) or (given and favorite is None and len(out) != len(ff)):
+        name = team_names()
+        raise ValueError("--first-four needs one winner per First Four game: "
+                         + "; ".join(f"{name[a]} or {name[b]}" for _, a, b in ff)
+                         + f". Got {', '.join(name.get(t, str(t)) for t in given)}")
     r = results[results.Season == bracket.season]
     played = {frozenset((w, l)): w for w, l in zip(r.WTeamID, r.LTeamID)}
-    out = {}
     for slot, a, b in ff:
-        pair = frozenset((a, b))
-        if pair not in played:
-            raise ValueError(f"First Four {slot} of {bracket.season} has no result; "
-                             "pass its winner with --first-four")
-        out[slot] = played[pair]
-    return out
+        if slot in out:
+            continue
+        if frozenset((a, b)) in played:
+            out[slot] = played[frozenset((a, b))]
+        elif favorite is not None:
+            out[slot] = favorite(a, b)
+        else:
+            name = team_names()
+            raise ValueError(f"{bracket.season} opening-round game {name[a]} v {name[b]} has no result; "
+                             "pass its winner with --first-four, or use --provisional")
+    return {slot: out[slot] for slot, _, _ in ff}
 
 
 def add_inputs(ap: argparse.ArgumentParser) -> None:
@@ -77,9 +91,13 @@ def add_inputs(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--pairwise", default=None,
                     help="season,team_a,team_b,p_a_wins (default: output/forecast_S/pairwise.csv)")
     ap.add_argument("--first-four", default=None,
-                    help="comma-separated TeamIDs of the First Four winners (default: from results)")
+                    help="comma-separated winners of the opening-round games, names or TeamIDs (default: from results)")
+    ap.add_argument("--provisional", action="store_true",
+                    help="before the opening round is over: the model's favorite wins each game without a "
+                         "winner yet, and a stand-in replaces missing public picks. Not for entering")
     ap.add_argument("--public-picks", default=None,
-                    help="public pick shares in the Public Picks.csv format (default: data.public_picks)")
+                    help="public pick shares in the Public Picks.csv format (default: data.public_picks), or "
+                         "'stand-in' if there are none (src.pool.standin)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out-dir", default=None, help="default: output/pool_S")
 
@@ -93,7 +111,7 @@ def load_inputs(args):
     default = args.pairwise is None
     args.season = args.season or predict_season()
     args.pairwise = Path(args.pairwise or f"output/forecast_{args.season}/pairwise.csv")
-    args.out_dir = Path(args.out_dir or f"output/pool_{args.season}")
+    args.out_dir = Path(args.out_dir or f"output/pool_{args.season}{'_provisional' if args.provisional else ''}")
     if not args.pairwise.exists():
         raise FileNotFoundError(f"{args.pairwise}: run python -m src.predict_season --season {args.season}, "
                                 "or give --pairwise")
@@ -117,10 +135,41 @@ def load_inputs(args):
     results = load_tourney_results()
     bracket = load_season_bracket(args.season)
     p = pairwise_prob_fn(pd.read_csv(args.pairwise), args.season)
-    given = args.first_four.split(",") if args.first_four else None
-    field = build_field(bracket, p, first_four_winners(bracket, results, given))
-    q = shares(field, load_public_picks(args.season, Path(args.public_picks) if args.public_picks else None))
+    given = args.first_four.split(",") if args.first_four else []
+    named = team_resolver().resolve_all([g for g in given if not g.strip().isdigit()])
+    given = [int(g) if g.strip().isdigit() else named[g] for g in given]
+    winners = first_four_winners(bracket, results, given) if not args.provisional else first_four_winners(
+        bracket, results, given, lambda a, b: a if p(a, b) >= 0.5 else b)
+    args.opening_winners = winners
+    field = build_field(bracket, p, winners)
+    q, args.public_source = public_shares(args, bracket, field, results)
+    if args.provisional:
+        print("PROVISIONAL -- do not enter: opening-round winners assumed where not known yet")
+    print(f"public picks: {args.public_source}")
     return results, bracket, field, q
+
+
+def public_shares(args, bracket, field: Field, results) -> tuple[np.ndarray, str]:
+    """(shares, where they came from)."""
+    if args.public_picks != "stand-in":
+        path = Path(args.public_picks) if args.public_picks else data_path("public_picks")
+        listed = path.exists() and (pd.read_csv(path)["YEAR"] == args.season).any()
+        if listed or args.public_picks or not args.provisional:
+            picks = load_public_picks(args.season, path)
+            picks = credit_opening_winners(picks, opening_games(bracket), args.opening_winners)
+            q = shares(field, picks, args.opening_winners.values())
+            check_typing(field, q, team_seeds(field, bracket))
+            return q, str(path)
+    known = []
+    for s in standin.PUBLIC_SEASONS:
+        if s == args.season:
+            continue
+        b = load_season_bracket(s)
+        # the fit reads seeds, ranks and picks, not game probabilities
+        f = build_field(b, lambda x, y: 0.5, first_four_winners(b, results))
+        known.append((f, team_seeds(f, b)))
+    return (standin.standin_shares(field, team_seeds(field, bracket), known),
+            "STAND-IN from seed, KenPom and AP rank; real shares are better")
 
 
 def actual_bracket(field: Field, results: pd.DataFrame) -> np.ndarray | None:
@@ -217,6 +266,10 @@ def main(argv=None) -> int:
     stress = {k: simulation_set(tempered(field, k), q, points, rng, JUDGE_BLOCKS) for k in STRESS}
     print(f"{args.season}: pool sizes {SIZES}; {N_SEARCHES} searches of {N_SIMS} tournaments; "
           f"chosen, then reported, on {JUDGE_BLOCKS * N_SIMS} fresh ones", flush=True)
+
+    title = reach(test_w, field, 6)
+    print("title odds, model / public (compare with a sportsbook before entering): " + "; ".join(
+        f"{names[int(field.teams[i])]} {title[i]:.0%} / {shares_[i, 6]:.0%}" for i in np.argsort(-title)[:8]))
 
     truth = actual_bracket(field, results)
     if truth is not None:

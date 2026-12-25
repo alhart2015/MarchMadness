@@ -7,7 +7,7 @@ from src.bracket.slots import load_season_bracket, pairwise_prob_fn
 from src.config import data_path
 from src.experiments import pool_backtest as bt
 from src.ingest.raw import load_tourney_results
-from src.pool import run_bracket, run_pick10
+from src.pool import run_bracket, run_pick10, standin
 from src.pool.public import pick_rates
 
 
@@ -66,7 +66,7 @@ def test_fit_public_recovers_a_public_made_from_its_own_features(monkeypatch, ma
     features = bt.public_features(field, seeds, ranks)
     coef = np.tile([-0.05, -0.8, -0.4, -0.2], (7, 1))
     q = pick_rates(field, bt.public_strengths(coef, features))
-    monkeypatch.setattr(bt, "load_public_picks", lambda season: pd.DataFrame(q[:, 1:], field.teams, range(1, 7)))
+    monkeypatch.setattr(standin, "load_public_picks", lambda season: pd.DataFrame(q[:, 1:], field.teams, range(1, 7)))
     got = pick_rates(field, bt.public_strengths(bt.fit_public([(field, seeds)], ranks), features))
     np.testing.assert_allclose(got[:, 1:], q[:, 1:], atol=0.02)
 
