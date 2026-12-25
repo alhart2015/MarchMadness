@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from src.config import data_path
+from src.ingest.raw import load_tourney_results
 from src.manifest import read_manifest, write_manifest
 from src.models.stage1 import STAGE1_SEEDS, TUNE_TRIALS
 from src.pool import run_bracket, run_pick10
@@ -102,3 +103,21 @@ def test_manifest_rejects_another_forecast(pairwise, monkeypatch):
     pairwise.write_text(pairwise.read_text() + "\n")
     with pytest.raises(ValueError, match="changed"):
         read_manifest(pairwise, 2025)
+
+
+@pytest.mark.parametrize("driver, name", [(run_bracket, "bracket"), (run_pick10, "pick10")])
+def test_provisional_run_before_the_opening_round(driver, name, pairwise, tmp_path, capsys, monkeypatch):
+    """Selection Sunday night: no opening-round results and no public picks."""
+    results = load_tourney_results()
+    monkeypatch.setattr(run_bracket, "actual_bracket", lambda *a: None)
+    monkeypatch.setattr(run_pick10, "actual_bracket", lambda *a: None)
+    monkeypatch.setattr(run_bracket, "load_tourney_results", lambda: results[results.Season != 2025])
+    args = ["--season", "2025", "--pairwise", str(pairwise), "--public-picks", "stand-in"]
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="--provisional"):
+        driver.main(args)
+    assert driver.main(args + ["--provisional"]) == 0
+    text = capsys.readouterr().out
+    assert "PROVISIONAL" in text and "STAND-IN" in text and "ENTER:" not in text
+    inputs = json.loads((tmp_path / "output" / "pool_2025_provisional" / f"{name}_inputs.json").read_text())
+    assert inputs["provisional"] and len(inputs["opening_winners"]) == 4 and "STAND-IN" in inputs["public_source"]

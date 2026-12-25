@@ -5,10 +5,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.bracket.slots import load_season_bracket, slot_round
+from src.bracket.slots import SeasonBracket, load_season_bracket, slot_round
 from src.pool.bracket_pool import Pool, candidates, choose, improve, reach, scores, slot_points
 from src.pool.field import build_field
-from src.pool.public import fit_strengths, pick_rates, sample_brackets, shares
+from src.pool.public import (credit_opening_winners, fit_strengths, load_public_picks, pick_rates, sample_brackets,
+                             shares, slot_teams, team_names)
 
 SCORING = [1, 2, 4, 8, 16, 32]
 
@@ -186,3 +187,74 @@ def test_first_four_winners_given_or_missing(season):
         first_four_winners(season, none, weak[:-1])
     with pytest.raises(ValueError, match="one winner per First Four game"):
         first_four_winners(season, none, [ff[0][1], ff[0][2]] + weak[2:])  # both teams of one game
+
+
+@pytest.fixture(scope="module")
+def expanded(season):
+    """2025's bracket with 2027's opening round: 76 teams, 12 games. The eight
+    new teams join lines that had one team in 2025."""
+    seeds, games = dict(season.seed_to_team), list(season.games)
+    single = [r + n for n in ("16", "15", "12", "11") for r in "WXYZ" if r + n in seeds][:8]
+    for i, ref in enumerate(single):
+        seeds[ref + "a"], seeds[ref + "b"] = seeds.pop(ref), 9001 + i
+        games.insert(0, (ref, ref + "a", ref + "b"))
+    return SeasonBracket(2027, games, seeds)
+
+
+def test_76_team_field_works_end_to_end(expanded):
+    from src.pool.run_bracket import first_four_winners, opening_games
+    results = pd.DataFrame(columns=["Season", "WTeamID", "LTeamID"])
+    games = opening_games(expanded)
+    assert len(expanded.teams) == 76 and len(games) == 12
+    p = lambda a, b: 0.7 if a < b else 0.3
+    winners = first_four_winners(expanded, results, [b for _, _, b in games])
+    field = build_field(expanded, p, winners)
+    assert len(field.teams) == 64 and set(winners.values()) <= set(field.teams)
+    assert all(field.is_valid(w) for w in field.simulate(10, np.random.default_rng(0)))
+    adv = expanded.simulate(p, n=200)
+    assert adv["Champ"].sum() == pytest.approx(1) and adv["R64"].sum() == pytest.approx(64)
+    assert (adv["R64"] < 1).sum() == 24
+
+
+def test_provisional_winners_fill_only_the_unknown_games(season):
+    from src.pool.run_bracket import first_four_winners, opening_games
+    (s0, a0, b0), (s1, a1, b1), *rest = opening_games(season)
+    results = pd.DataFrame({"Season": [2025], "WTeamID": [b1], "LTeamID": [a1]})
+    got = first_four_winners(season, results, [b0], favorite=lambda a, b: a)
+    assert got == {s0: b0, s1: b1, **{s: a for s, a, _ in rest}}
+    with pytest.raises(ValueError, match="--first-four"):
+        first_four_winners(season, results, [a0, b0], favorite=lambda a, b: a)
+
+
+def test_public_picks_typed_wrong_are_caught(field):
+    q = pd.DataFrame(np.zeros((64, 6)), index=field.teams, columns=range(1, 7))
+    for j, teams in enumerate(slot_teams(field)):
+        q.loc[field.teams[teams], field.rounds[j]] = 1 / len(teams)
+    shares(field, q)
+    team = int(field.teams[0])
+    for wrong in (5.0, np.nan):
+        bad = q.copy()
+        bad.loc[team, 3] = wrong
+        with pytest.raises(ValueError, match=f"S16 of .*{team_names()[team]}"):
+            shares(field, bad)
+
+
+def test_opening_round_picks_belong_to_the_winner():
+    picks = pd.DataFrame({1: [0.1, 0.2, 0.3]}, index=[11, 21, 22])
+    got = credit_opening_winners(picks, [("X16", 11, 12), ("Y16", 21, 22)], {"X16": 12, "Y16": 22})
+    assert got[1].to_dict() == {12: 0.1, 21: 0.2, 22: 0.3}
+
+
+def test_template_can_be_filled_in_and_read_back(tmp_path, field, season):
+    from src.pool.public_template import template
+    from src.pool.run_bracket import first_four_winners, opening_games
+    t = template(2025)
+    assert len(t) == 64 and (t["OR"] != "").sum() == len(opening_games(season))
+    sizes = {"R64": 2, "R32": 4, "S16": 8, "E8": 16, "F4": 32, "FINALS": 64}
+    for c, size in sizes.items():
+        t[c] = f"{100 / size}%"
+    t.to_csv(tmp_path / "picks.csv", index=False)
+    weak = {s: b for s, _, b in opening_games(season)}  # rows name the other team of each pair
+    q = shares(build_field(season, lambda a, b: 0.5, weak),
+               credit_opening_winners(load_public_picks(2025, tmp_path / "picks.csv"), opening_games(season), weak))
+    np.testing.assert_allclose(q[:, 1:], [[1 / s for s in sizes.values()]] * 64)

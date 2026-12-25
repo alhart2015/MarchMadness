@@ -2,10 +2,8 @@
 # predict, and how brackets score. Model hyperparameters live in code next
 # to the model (src/models/stage1.py, src/features/), not here.
 #
-# Season rollover (e.g. to 2027): unpack the new Kaggle Mania bundle and
-# point data.mania_dir at it, refresh the KenPom/Barttorvik CSV, add the
-# new Prediction Tracker ncaabbYY.csv to vegas_dir, run
-# python -m src.ingest.espn_players --refresh, bump predict_season.
+# Season rollover and the whole Selection Sunday week, step by step:
+# docs/selection-sunday.md.
 # Paths are relative to the repo root.
 
 data:
