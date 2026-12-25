@@ -118,6 +118,8 @@ experiments, each against the version before it). Pool picks: `python -m src.poo
 `docs/notes/2026-12-17-pool-bracket.md`); the pick-10 pool: `python -m src.pool.run_pick10`
 (pool size and payouts from `pools.pick10` in `config.yaml`; `docs/notes/2026-12-17-pool-pick10.md`, `2026-12-24-pick10-real-entries.md`);
 how both search: `docs/notes/2026-12-22-pool-search.md`.
+Whether the picks win real tournaments: `python -m src.experiments.pool_backtest` (a check, not a gate;
+`docs/notes/2026-12-24-pool-backtest.md`).
 
 ## Setup
 
