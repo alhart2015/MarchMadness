@@ -13,7 +13,7 @@ prediction into factors (src.explain), and writes one JSON file:
             but, the best argument for the underdog (null if there is none)
 
 Reasons are the factors that moved the model most toward the favorite, each
-with a stat that agrees; a factor whose stats do not agree is left out. Every
+with a stat that agrees; a factor whose stats do not agree is listed as unnamed. Every
 published stat is computed here from game results, lines and public rankings;
 KenPom and Barttorvik numbers are used by the model but never published.
 
@@ -46,6 +46,7 @@ CANONICAL = Path("output/pairwise_v8.csv")
 PARAMS = Path("output/v8_loso_params_by_season.json")
 MAX_DRIFT = 0.005    # allowed gap to CANONICAL, in probability
 MIN_SHARE = 0.05     # of the shares on its side, for a factor to be named
+BIG_SHARE = 0.2      # a factor this large is named even if the teams' stats are close
 N_REASONS = 3
 LABELS = {"rankings": "Computer rankings", "results": "Results", "offense": "Offense", "defense": "Defense",
           "schedule": "Schedule", "market": "Betting lines", "form": "Recent form", "roster": "Roster",
@@ -70,14 +71,15 @@ def _ranks(a, b, what):
     return f"{what} ({ordinal(int(a))} vs {ordinal(int(b))} in the country)"
 
 
-# factor -> [(stat, better, smallest gap worth saying, needs, clause after "they")].
+# factor -> [(stat, better, smallest gap worth saying, check, clause after "they")].
 # better: 1 if higher is better, -1 if lower. A gap of None is for ranks: the
-# worse one must be 25% higher, as 1st vs 3rd matters and 78th vs 82nd does not. needs: another stat that must
-# agree, so that a raw average never contradicts its opponent-adjusted version.
+# worse one must be 25% higher, as 1st vs 3rd matters and 78th vs 82nd does not.
+# check: the factor's main stat, on which the team must not be worse, so that a
+# raw average or a second choice never contradicts it.
 FACTS = {
     "rankings": [("computer_rank", -1, None, None, lambda a, b: f"rank higher (average computer ranking {a:.0f} vs {b:.0f})")],
     "results": [("margin", 1, 1.0, None, lambda a, b: f"outscore opponents by {a - b:.1f} more points per game ({a:+.1f} vs {b:+.1f})"),
-                ("win_pct", 1, 0.02, None, lambda a, b: f"have won more of their games ({a:.0%} vs {b:.0%})")],
+                ("win_pct", 1, 0.02, "margin", lambda a, b: f"have won more of their games ({a:.0%} vs {b:.0%})")],
     "offense": [("ppg", 1, 1.0, "offense_rank", lambda a, b: f"score {a - b:.1f} more points per game ({a:.1f} vs {b:.1f})"),
                 ("offense_rank", -1, None, None, lambda a, b: _ranks(a, b, "have the better offense once opponents are accounted for"))],
     "defense": [("opp_ppg", -1, 1.0, "defense_rank", lambda a, b: f"allow {b - a:.1f} fewer points per game ({a:.1f} vs {b:.1f})"),
@@ -85,9 +87,9 @@ FACTS = {
     "schedule": [("schedule_rank", -1, None, None, lambda a, b: _ranks(a, b, "played a tougher schedule"))],
     "market": [("market_rating", 1, 0.5, None, lambda a, b: f"have been rated {a - b:.1f} points better by betting lines this season")],
     "form": [("recent_rank", -1, None, None, lambda a, b: _ranks(a, b, "have played better in recent weeks")),
-             ("last10_margin", 1, 1.0, None, lambda a, b: f"have the better margin over their last 10 games ({a:+.1f} vs {b:+.1f})")],
+             ("last10_margin", 1, 1.0, "recent_rank", lambda a, b: f"have the better margin over their last 10 games ({a:+.1f} vs {b:+.1f})")],
     "roster": [("last_season_rank", -1, None, None, lambda a, b: _ranks(a, b, "come from the stronger program last season")),
-               ("returning", 1, 0.03, None, lambda a, b: f"bring back more of last season's players ({a:.0%} vs {b:.0%} of minutes)")],
+               ("returning", 1, 0.03, "last_season_rank", lambda a, b: f"bring back more of last season's players ({a:.0%} vs {b:.0%} of minutes)")],
     "coach": [("coach_wins", 1, 1, None, lambda a, b: f"have the coach with more tournament wins ({a:.0f} vs {b:.0f})")],
 }
 
@@ -121,45 +123,51 @@ def team_stats(season: int, reg: pd.DataFrame, features: pd.DataFrame, ratings: 
     }).reindex(ratings.index)
 
 
-def _agrees(stat, better, gap, a, b) -> bool:
-    if gap is None:
-        return b[stat] >= 1.25 * a[stat]
-    return better * (a[stat] - b[stat]) >= gap  # False when either is missing
+def _lead(stat, better, a, b) -> float:
+    """How much better a is than b; NaN when either is missing."""
+    return better * (a[stat] - b[stat])
 
 
-def clause(factor: str, a: pd.Series, b: pd.Series) -> dict | None:
-    """What team a does better than b in `factor`, or None if no stat says so."""
-    for stat, better, gap, needs, say in FACTS.get(factor, []):
-        ok = _agrees(stat, better, gap, a, b)
-        if ok and needs:
-            ok = any(_agrees(s, w, m, a, b) for s, w, m, _, _ in FACTS[factor] if s == needs)
-        if ok:
+def clause(factor: str, a: pd.Series, b: pd.Series, any_gap: bool = False) -> dict | None:
+    """What team a does better than b in `factor`, or None if no stat says so.
+    any_gap: a small lead is enough."""
+    better_of = {f[0]: f[1] for f in FACTS.get(factor, [])}
+    for stat, better, gap, check, say in FACTS.get(factor, []):
+        lead = _lead(stat, better, a, b)
+        if not lead > 0 or (check and not _lead(check, better_of[check], a, b) >= 0):
+            continue
+        if any_gap or (b[stat] >= 1.25 * a[stat] if gap is None else lead >= gap):
             return {"factor": factor, "stat": stat, "text": say(a[stat], b[stat])}
     return None
 
 
-def reasons(share: pd.Series, a: pd.Series, b: pd.Series, n: int = N_REASONS) -> list[dict]:
-    """The factors that moved the model most toward a (positive shares), with
-    a stat each. weight: the factor's part of everything that favored a."""
+def reasons(share: pd.Series, a: pd.Series, b: pd.Series, n: int = N_REASONS) -> tuple[list[dict], list[dict]]:
+    """(named, unnamed): the factors that moved the model most toward a
+    (positive shares), with a stat each, and the ones passed over on the way
+    because no stat agrees. weight: the factor's part of everything that
+    favored a. A small lead is named only for a factor that weighs a lot."""
     up = share[share > 0].sort_values(ascending=False, kind="stable")
-    total, out = up.sum(), []
+    total, named, unnamed = up.sum(), [], []
     for factor, s in up.items():
-        if s / total < MIN_SHARE or len(out) == n:
+        weight = s / total
+        if weight < MIN_SHARE or len(named) == n:
             break
-        c = clause(factor, a, b)
-        if c:
-            out.append({**c, "weight": round(float(s / total), 3)})
-    return out
+        c = clause(factor, a, b) or (clause(factor, a, b, any_gap=True) if weight >= BIG_SHARE else None)
+        (named if c else unnamed).append({**(c or {"factor": factor}), "weight": round(float(weight), 3)})
+    return named, unnamed
 
 
 def _join(parts: list[str]) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
 
 
-def why(fav: str, dog: str, found: list[dict]) -> str:
-    if not found:
-        return f"{fav} over {dog}, on many small edges rather than one clear reason."
-    return f"{fav} over {dog} because they {_join([r['text'] for r in found])}."
+def why(fav: str, dog: str, named: list[dict], unnamed: list[dict]) -> str:
+    """One sentence, and a second if the largest factor could not be named."""
+    text = f"{fav} over {dog}" + (f" because they {_join([r['text'] for r in named])}." if named else ".")
+    if unnamed and (not named or unnamed[0]["weight"] > named[0]["weight"]):
+        text += (f" The model's largest factor was {LABELS[unnamed[0]['factor']].lower()}, "
+                 "in a way no single stat here shows.")
+    return text if named or unnamed else f"{fav} over {dog}, on many small edges rather than one clear reason."
 
 
 def margin_sd(pairwise: pd.DataFrame, results: pd.DataFrame, before: int) -> float:
@@ -232,10 +240,11 @@ def matchup(row, stats: pd.DataFrame, names, sd: float) -> dict:
     p = 1 - row["p_a_wins"] if flip else row["p_a_wins"]
     share = row[FACTORS].astype(float) * (-1 if flip else 1)
     a, b = stats.loc[fav], stats.loc[dog]
-    found, other = reasons(share, a, b), reasons(-share, b, a, 1)
+    (named, unnamed), (other, _) = reasons(share, a, b), reasons(-share, b, a, 1)
     return {"favorite": int(fav), "underdog": int(dog), "p": round(float(p), 4),
-            "margin": round(float(sd * norm.ppf(p)), 1), "why": why(names[fav], names[dog], found),
-            "reasons": found, "but": f"In {names[dog]}'s favor: they {other[0]['text']}." if other else None}
+            "margin": round(float(sd * norm.ppf(p)), 1), "why": why(names[fav], names[dog], named, unnamed),
+            "reasons": named, "unnamed": unnamed,
+            "but": f"The case for {names[dog]}: they {other[0]['text']}." if other else None}
 
 
 def _played(bracket: SeasonBracket, results: pd.DataFrame) -> list[tuple[str, pd.Series]]:
@@ -265,7 +274,7 @@ def build_export(factors, ratings, bracket: SeasonBracket, stats, results, names
     for t in sorted(bracket.teams, key=lambda t: (-adv.at[t, "Champ"], seed[t])):
         s = stats.loc[t]
         teams.append({"id": t, "name": names[t], "seed": int(seed[t][1:3]), "region": regions[seed[t][0]],
-                      "record": f"{int(s.wins)}-{int(s.losses)}",
+                      "record_vs_division_1": f"{int(s.wins)}-{int(s.losses)}",
                       "stats": {k: None if pd.isna(v) else round(float(v), 3) for k, v in s.items()},
                       "chances": {k: float(v) for k, v in adv.loc[t].items()}})
     games = []
@@ -281,6 +290,8 @@ def build_export(factors, ratings, bracket: SeasonBracket, stats, results, names
                  "about": f"Made after the {season} tournament. The model was trained only on data available before "
                           "it, but was designed later, so this is a backtest, not a set of published predictions.",
                  "margin": f"Expected margin in points: {sd:.1f} x the normal quantile of p, fitted on earlier tournaments.",
+                 "stats": "Records and per-game stats count regular-season games against Division I opponents only, "
+                          "so a record can show fewer wins than the official one.",
                  "factors": LABELS, "games": len(games), "correct": sum(g["correct"] for g in games),
                  "champion": int(games[-1]["winner"])},
         "teams": teams, "games": games,
@@ -327,7 +338,8 @@ def displayed_features(data: dict, season: int) -> pd.DataFrame:
     of the public computer rankings and the coach's tournament wins."""
     from src.features.coach import compute_coach_features
     m = data["massey"][data["massey"]["Season"] == season]
-    c = compute_coach_features(data["tourney"], data["team_coaches"], data["seeds"])
+    # All results since 1985, not the detailed ones the model reads (2003 on).
+    c = compute_coach_features(load_tourney_results(), data["team_coaches"], data["seeds"])
     c = c[c["Season"] == season].set_index("TeamID")["coach_career_wins"]
     return pd.DataFrame({"massey_composite": m.groupby("TeamID")["OrdinalRank"].mean(), "coach_career_wins": c})
 

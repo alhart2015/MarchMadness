@@ -8,7 +8,7 @@ import pytest
 from src import explain
 from src.explain import FACTORS, TABULAR, blend_shares, od_values, sequence_values, shapley, subsets, tabular_values
 from src.export_site import (FACTS, build_export, check_forecast, clause, display_name, margin_sd, matchup, ordinal,
-                             reasons, team_stats)
+                             reasons, team_stats, why)
 from src.bracket.slots import SeasonBracket
 from src.models.matchup import expand_feature_cols
 from src.models.pretrain import ODConfig, fit_od, input_names
@@ -97,11 +97,11 @@ def test_a_reason_never_contradicts_its_stat():
     share = pd.Series(1.0, index=FACTORS)
     for i in range(11):
         a, b = stats.loc[i], stats.loc[i + 1]
-        for r in reasons(share, a, b, n=99):
+        for r in reasons(share, a, b, n=99)[0]:
             assert better[r["stat"]] * (a[r["stat"]] - b[r["stat"]]) > 0
-        for f in FACTORS:  # the two teams cannot both be better at one stat
-            one, two = clause(f, a, b), clause(f, b, a)
-            assert not (one and two and one["stat"] == two["stat"])
+        for f in FACTORS:  # the two teams cannot both be better at one factor
+            for any_gap in (True, False):
+                assert not (clause(f, a, b, any_gap) and clause(f, b, a, any_gap))
 
 
 def test_reasons_follow_the_model_and_skip_what_no_stat_supports():
@@ -110,10 +110,32 @@ def test_reasons_follow_the_model_and_skip_what_no_stat_supports():
     a["coach_wins"], b["coach_wins"] = 9, 1
     a["schedule_rank"], b["schedule_rank"] = 78, 82  # too close to mention
     share = pd.Series({"coach": 1.0, "schedule": 3.0, "market": 2.0, "offense": -4.0, "form": 0.01})
-    assert [r["factor"] for r in reasons(share, a, b)] == ["market", "coach"]
-    assert reasons(share, b, a) == []
-    a["market_rating"] = np.nan
-    assert [r["factor"] for r in reasons(share, a, b)] == ["coach"]
+    share["schedule"] = 0.5
+    named, unnamed = reasons(share, a, b)
+    assert [r["factor"] for r in named] == ["market", "coach"]
+    assert [r["factor"] for r in unnamed] == ["schedule"]
+    assert "largest factor" not in why("A", "B", named, unnamed)
+    a["market_rating"] = np.nan  # the largest factor, now without a stat: say so
+    named, unnamed = reasons(share, a, b)
+    assert [r["factor"] for r in named] == ["coach"] and "largest factor was betting lines" in why("A", "B", named, unnamed)
+
+
+def test_a_close_stat_is_named_only_for_a_large_factor():
+    a, b = _stats([0]).loc[0].copy(), _stats([0]).loc[0].copy()
+    a["computer_rank"], b["computer_rank"] = 263, 305
+    assert reasons(pd.Series({"rankings": 1.0, "other": 1.0}), a, b)[0][0]["stat"] == "computer_rank"
+    assert reasons(pd.Series({"rankings": 1.0, "other": 9.0}), a, b)[0] == []
+
+
+@pytest.mark.parametrize("factor, main, second", [("form", "recent_rank", "last10_margin"), ("results", "margin", "win_pct"),
+                                                  ("roster", "last_season_rank", "returning")])
+def test_a_second_choice_stat_never_contradicts_the_main_one(factor, main, second):
+    a, b = _stats([0]).loc[0].copy(), _stats([0]).loc[0].copy()
+    a[second], b[second] = 90, 10
+    assert clause(factor, a, b)["stat"] == second  # level on the main stat
+    better = {f[0]: f[1] for f in FACTS[factor]}[main]
+    a[main] -= better * 0.5
+    assert clause(factor, a, b) is None
 
 
 def test_raw_scoring_is_not_used_against_the_adjusted_rank():
@@ -186,3 +208,9 @@ def test_words():
         "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "102nd", "111th", "113th"]
     assert [display_name(n) for n in ("Ohio St", "St Mary's CA", "Duke", "NC State")] == [
         "Ohio State", "Saint Mary's", "Duke", "NC State"]
+
+
+def test_a_clear_second_stat_is_preferred_to_a_tiny_lead_in_the_first():
+    a, b = _stats([0]).loc[0].copy(), _stats([0]).loc[0].copy()
+    a["ppg"], b["ppg"], a["offense_rank"], b["offense_rank"] = 75.4, 75.0, 10, 60
+    assert reasons(pd.Series({"offense": 1.0}), a, b)[0][0]["stat"] == "offense_rank"
