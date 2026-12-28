@@ -16,8 +16,9 @@ Mostly team strength: rankings and efficiency (XGB, MLP), Vegas (both networks).
 Dropping any 67-feature group but efficiency and record costs little; no group
 is worth cutting. Misses look like luck: no slice or trait stands out, and the
 market misses the same games. Averaging with closing lines helps only after the
-first round, when they cannot be used, so pre-tournament futures (#54) are next.
-`docs/notes/2026-12-28-v8-features-and-misses.md`.
+first round, when they cannot be used. Pre-tournament title and regional odds
+(#54), which could be, add nothing: 0.0000 (se 0.0009).
+`docs/notes/2026-12-28-v8-features-and-misses.md`, `2026-12-28-pre-tournament-futures.md`.
 
 ## Done 2026-12-24 -- Pool picks replayed on 23 real tournaments (#91)
 

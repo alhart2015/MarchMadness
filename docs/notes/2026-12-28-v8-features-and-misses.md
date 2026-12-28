@@ -3,7 +3,8 @@
 **No feature group is worth cutting and no systematic miss is worth
 correcting.** v8 is mostly a team-strength model; its tournament misses look
 like ordinary luck. New information, not reworked team strength, is the more
-likely source of a gain: next is pre-tournament futures (#54).
+likely source of a gain. The first candidate, pre-tournament futures (#54),
+failed the same day (`2026-12-28-pre-tournament-futures.md`).
 
 Analysis only; production is unchanged. All 1,516 tournament games 2003-2026
 (no 2020), log loss (LL), standard errors (se) paired by game. The scripts were
@@ -98,4 +99,5 @@ fitted on regular-season results.
 First-round lines exist when brackets are due and add nothing measurable, which
 agrees with `2026-05-07-v4-r64-line-blend.md`. Later lines do not exist then,
 and part of their edge comes from the earlier rounds. Title, Final Four and
-regional odds posted before the first game are the version that could be used.
+regional odds posted before the first game are the version that could be used;
+they add nothing (`2026-12-28-pre-tournament-futures.md`).
