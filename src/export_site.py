@@ -277,7 +277,7 @@ def build_export(factors, ratings, bracket: SeasonBracket, stats, results, names
         w, l = int(g["WTeamID"]), int(g["LTeamID"])
         i = at[frozenset((w, l))]
         games.append({"slot": slot, "round": ROUND_NAMES[slot_round(slot)], "winner": w, "loser": l,
-                      "score": [int(g["WScore"]), int(g["LScore"])], "overtimes": int(g["NumOT"]),
+                      "score": [int(g["WScore"]), int(g["LScore"])],  # no NumOT: our 2026 results never recorded it
                       "matchup": i, "correct": pairs[i]["favorite"] == w})
     return {
         "meta": {"season": season, "model": MODEL_VERSION, "commit": git_commit(),
