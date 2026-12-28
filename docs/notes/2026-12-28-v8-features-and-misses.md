@@ -11,8 +11,9 @@ Analysis only; production is unchanged. All 1,516 tournament games 2003-2026
 one-off and are not in the repo.
 
 **Rule for anything that follows (user, 2026-12-28): use only information
-available at the start of the tournament.** Game lines for the second round on
-do not qualify, though they are used below to diagnose v8.
+available at the start of the tournament**, before the first First Four game.
+Closing lines of tournament games do not qualify, in any round; they are used
+below only to diagnose v8.
 
 ## What each member relies on
 
@@ -77,7 +78,7 @@ by 0.0017 (se 0.0005), one of about 27 comparisons, and not the blend.
   v8's 100 worst games, and the market in all 97 that had a line. The two
   networks' logits correlate at 0.99. No reweighting tried beat production by
   more than 0.0004 (se 0.0006).
-- **Mountain West:** 34 wins in 96 games against about 48 expected, early and
+- **Mountain West:** 32 wins in 96 games against about 46.5 expected, early and
   late seasons alike, and overrated by the market too. Most extreme of 31
   conferences (family p 0.048). A correction fitted on the other seasons gains
   0.0027 (se 0.0013), but the conference was chosen after seeing every season,
@@ -95,9 +96,13 @@ fitted on regular-season results.
 | All | 0.5463 | 0.5451 | 0.0029 | 0.0017 |
 | First round | 0.5004 | 0.5031 | 0.0007 | 0.0022 |
 | After the first round | 0.5851 | 0.5781 | 0.0062 | 0.0028 |
+| -- 2003-14 | | | 0.0096 | 0.0041 |
+| -- 2015-26 | | | 0.0023 | 0.0036 |
 
-First-round lines exist when brackets are due and add nothing measurable, which
-agrees with `2026-05-07-v4-r64-line-blend.md`. Later lines do not exist then,
-and part of their edge comes from the earlier rounds. Title, Final Four and
+The later-round gain is mostly from the older seasons. First-round closing lines
+add nothing measurable to v8. They did improve v4's log loss, by 0.012, though
+not its bracket points (`2026-05-07-v4-r64-line-blend.md`). They close at tip-off,
+after the cutoff; only the opening lines come before it. Later lines do not exist
+by then, and part of their edge probably comes from the earlier rounds. Title, Final Four and
 regional odds posted before the first game are the version that could be used;
-they add nothing (`2026-12-28-pre-tournament-futures.md`).
+they show no gain (`2026-12-28-pre-tournament-futures.md`).

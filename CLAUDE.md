@@ -150,7 +150,8 @@ Whether the picks win real tournaments: `python -m src.experiments.pool_backtest
   results-derived team feature must be computed from games strictly
   before it (`filter_vegas_to_pre_tournament`). This is the rule the
   2026-05-04 leak broke. For tournament games the cutoff is the start of the
-  tournament (user, 2026-12-28): no lines or odds posted after it.
+  tournament (user, 2026-12-28): nothing from after the first First Four game
+  tips off (day 134), so no closing lines of tournament games.
 - **Symmetric matchup pairs** with feature differences, built by
   `src/models/matchup.py`. Extend it; don't rebuild pairs elsewhere.
 - **Kaggle `TeamID` is the only join key.** External names (Vegas,

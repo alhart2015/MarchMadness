@@ -17,7 +17,7 @@ Dropping any 67-feature group but efficiency and record costs little; no group
 is worth cutting. Misses look like luck: no slice or trait stands out, and the
 market misses the same games. Averaging with closing lines helps only after the
 first round, when they cannot be used. Pre-tournament title and regional odds
-(#54), which could be, add nothing: 0.0000 (se 0.0009).
+(#54), which could be, show no gain: -0.0003 (se 0.0008).
 `docs/notes/2026-12-28-v8-features-and-misses.md`, `2026-12-28-pre-tournament-futures.md`.
 
 ## Done 2026-12-24 -- Pool picks replayed on 23 real tournaments (#91)
