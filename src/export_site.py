@@ -9,15 +9,16 @@ prediction into factors (src.explain), and writes one JSON file:
   teams     seed, region, stats and chances to reach each round
   games     the tournament as played, with the forecast for each game
   bracket   the favorite in every slot
-  matchups  every pair of teams: p (the favorite's), margin, why, reasons, and
-            but, the best argument for the underdog (null if there is none)
+  matchups  every pair of teams: p (the favorite's), margin, reasons (bullet
+            points: a heading and a detail, "favorite vs underdog"), unnamed
+            and underdog_reasons (at most one, "underdog vs favorite")
 
 Reasons are the factors that moved the model most toward the favorite, each
 with a stat that agrees; a factor whose stats do not agree is listed as unnamed. Every
 published stat is computed here from game results, lines and public rankings;
 KenPom and Barttorvik numbers are used by the model but never published.
 
---reuse rewrites the text from the saved factors without training (seconds).
+--reuse rewrites the reasons from the saved factors without training (seconds).
 
 Usage:
     python -m src.export_site                # the last season played, ~6 min
@@ -67,30 +68,32 @@ def ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-def _ranks(a, b, what):
-    return f"{what} ({ordinal(int(a))} vs {ordinal(int(b))} in the country)"
+def _ranks(a, b, note=""):
+    return f"{ordinal(int(a))} vs {ordinal(int(b))} in the country{note}"
 
 
-# factor -> [(stat, better, smallest gap worth saying, check, clause after "they")].
+ADJUSTED = ", adjusted for opponents"
+# factor -> [(stat, better, smallest gap worth saying, check, heading, detail)].
 # better: 1 if higher is better, -1 if lower. A gap of None is for ranks: the
 # worse one must be 25% higher, as 1st vs 3rd matters and 78th vs 82nd does not.
 # check: the factor's main stat, on which the team must not be worse, so that a
 # raw average or a second choice never contradicts it.
 FACTS = {
-    "rankings": [("computer_rank", -1, None, None, lambda a, b: f"rank higher (average computer ranking {a:.0f} vs {b:.0f})")],
-    "results": [("margin", 1, 1.0, None, lambda a, b: f"outscore opponents by {a - b:.1f} more points per game ({a:+.1f} vs {b:+.1f})"),
-                ("win_pct", 1, 0.02, "margin", lambda a, b: f"have won more of their games ({a:.0%} vs {b:.0%})")],
-    "offense": [("ppg", 1, 1.0, "offense_rank", lambda a, b: f"score {a - b:.1f} more points per game ({a:.1f} vs {b:.1f})"),
-                ("offense_rank", -1, None, None, lambda a, b: _ranks(a, b, "have the better offense once opponents are accounted for"))],
-    "defense": [("opp_ppg", -1, 1.0, "defense_rank", lambda a, b: f"allow {b - a:.1f} fewer points per game ({a:.1f} vs {b:.1f})"),
-                ("defense_rank", -1, None, None, lambda a, b: _ranks(a, b, "have the better defense once opponents are accounted for"))],
-    "schedule": [("schedule_rank", -1, None, None, lambda a, b: _ranks(a, b, "played a tougher schedule"))],
-    "market": [("market_rating", 1, 0.5, None, lambda a, b: f"have been rated {a - b:.1f} points better by betting lines this season")],
-    "form": [("recent_rank", -1, None, None, lambda a, b: _ranks(a, b, "have played better in recent weeks")),
-             ("last10_margin", 1, 1.0, "recent_rank", lambda a, b: f"have the better margin over their last 10 games ({a:+.1f} vs {b:+.1f})")],
-    "roster": [("last_season_rank", -1, None, None, lambda a, b: _ranks(a, b, "come from the stronger program last season")),
-               ("returning", 1, 0.03, "last_season_rank", lambda a, b: f"bring back more of last season's players ({a:.0%} vs {b:.0%} of minutes)")],
-    "coach": [("coach_wins", 1, 1, None, lambda a, b: f"have the coach with more tournament wins ({a:.0f} vs {b:.0f})")],
+    "rankings": [("computer_rank", -1, None, None, "Higher ranked", lambda a, b: f"average computer ranking {a:.0f} vs {b:.0f}")],
+    "results": [("margin", 1, 1.0, None, "Bigger scoring margin", lambda a, b: f"{a:+.1f} vs {b:+.1f} points per game"),
+                ("win_pct", 1, 0.02, "margin", "Better record", lambda a, b: f"won {a:.0%} vs {b:.0%} of games")],
+    "offense": [("ppg", 1, 1.0, "offense_rank", "Scores more", lambda a, b: f"{a:.1f} vs {b:.1f} points per game"),
+                ("offense_rank", -1, None, None, "Better offense", lambda a, b: _ranks(a, b, ADJUSTED))],
+    "defense": [("opp_ppg", -1, 1.0, "defense_rank", "Allows fewer points", lambda a, b: f"{a:.1f} vs {b:.1f} per game"),
+                ("defense_rank", -1, None, None, "Better defense", lambda a, b: _ranks(a, b, ADJUSTED))],
+    "schedule": [("schedule_rank", -1, None, None, "Tougher schedule", _ranks)],
+    "market": [("market_rating", 1, 0.5, None, "Rated higher by oddsmakers",
+                lambda a, b: f"{a - b:.1f} points better, from this season's betting lines")],
+    "form": [("recent_rank", -1, None, None, "Playing better lately", lambda a, b: _ranks(a, b, ADJUSTED)),
+             ("last10_margin", 1, 1.0, "recent_rank", "Better last 10 games", lambda a, b: f"{a:+.1f} vs {b:+.1f} points per game")],
+    "roster": [("last_season_rank", -1, None, None, "Stronger last season", _ranks),
+               ("returning", 1, 0.03, "last_season_rank", "More of last season's minutes back", lambda a, b: f"{a:.0%} vs {b:.0%}")],
+    "coach": [("coach_wins", 1, 1, None, "Coach has won more in March", lambda a, b: f"{a:.0f} vs {b:.0f} tournament wins")],
 }
 
 
@@ -130,14 +133,16 @@ def _lead(stat, better, a, b) -> float:
 
 def clause(factor: str, a: pd.Series, b: pd.Series, any_gap: bool = False) -> dict | None:
     """What team a does better than b in `factor`, or None if no stat says so.
-    any_gap: a small lead is enough."""
+    any_gap: a small lead is enough, if it still shows once rounded."""
     better_of = {f[0]: f[1] for f in FACTS.get(factor, [])}
-    for stat, better, gap, check, say in FACTS.get(factor, []):
+    for stat, better, gap, check, heading, detail in FACTS.get(factor, []):
         lead = _lead(stat, better, a, b)
         if not lead > 0 or (check and not _lead(check, better_of[check], a, b) >= 0):
             continue
+        if lead < 0.1 or detail(a[stat], b[stat]) == detail(b[stat], a[stat]):  # would print as a tie
+            continue
         if any_gap or (b[stat] >= 1.25 * a[stat] if gap is None else lead >= gap):
-            return {"factor": factor, "stat": stat, "text": say(a[stat], b[stat])}
+            return {"factor": factor, "stat": stat, "heading": heading, "detail": detail(a[stat], b[stat])}
     return None
 
 
@@ -155,19 +160,6 @@ def reasons(share: pd.Series, a: pd.Series, b: pd.Series, n: int = N_REASONS) ->
         c = clause(factor, a, b) or (clause(factor, a, b, any_gap=True) if weight >= BIG_SHARE else None)
         (named if c else unnamed).append({**(c or {"factor": factor}), "weight": round(float(weight), 3)})
     return named, unnamed
-
-
-def _join(parts: list[str]) -> str:
-    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
-
-
-def why(fav: str, dog: str, named: list[dict], unnamed: list[dict]) -> str:
-    """One sentence, and a second if the largest factor could not be named."""
-    text = f"{fav} over {dog}" + (f" because they {_join([r['text'] for r in named])}." if named else ".")
-    if unnamed and (not named or unnamed[0]["weight"] > named[0]["weight"]):
-        text += (f" The model's largest factor was {LABELS[unnamed[0]['factor']].lower()}, "
-                 "in a way no single stat here shows.")
-    return text if named or unnamed else f"{fav} over {dog}, on many small edges rather than one clear reason."
 
 
 def margin_sd(pairwise: pd.DataFrame, results: pd.DataFrame, before: int) -> float:
@@ -241,10 +233,13 @@ def matchup(row, stats: pd.DataFrame, names, sd: float) -> dict:
     share = row[FACTORS].astype(float) * (-1 if flip else 1)
     a, b = stats.loc[fav], stats.loc[dog]
     (named, unnamed), (other, _) = reasons(share, a, b), reasons(-share, b, a, 1)
+    if unnamed and (not named or unnamed[0]["weight"] > named[0]["weight"]):  # never hide the largest factor
+        top = {**unnamed[0], "stat": None, "heading": LABELS[unnamed[0]["factor"]],
+               "detail": "the model's largest factor here, though no single stat shows it"}
+        named = [top, *named[:N_REASONS - 1]]
     return {"favorite": int(fav), "underdog": int(dog), "p": round(float(p), 4),
-            "margin": round(float(sd * norm.ppf(p)), 1), "why": why(names[fav], names[dog], named, unnamed),
-            "reasons": named, "unnamed": unnamed,
-            "but": f"The case for {names[dog]}: they {other[0]['text']}." if other else None}
+            "margin": round(float(sd * norm.ppf(p)), 1),
+            "reasons": named, "unnamed": unnamed, "underdog_reasons": other}
 
 
 def _played(bracket: SeasonBracket, results: pd.DataFrame) -> list[tuple[str, pd.Series]]:
@@ -304,7 +299,7 @@ def build_export(factors, ratings, bracket: SeasonBracket, stats, results, names
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--season", type=int, default=None)
-    ap.add_argument("--reuse", action="store_true", help="rewrite the text from the last run's factors")
+    ap.add_argument("--reuse", action="store_true", help="rewrite the reasons from the last run's factors")
     ap.add_argument("--out-dir", default=None)
     args = ap.parse_args(argv)
     canonical = pd.read_csv(CANONICAL)

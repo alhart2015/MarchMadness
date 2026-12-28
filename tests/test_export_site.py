@@ -8,7 +8,7 @@ import pytest
 from src import explain
 from src.explain import FACTORS, TABULAR, blend_shares, od_values, sequence_values, shapley, subsets, tabular_values
 from src.export_site import (FACTS, build_export, check_forecast, clause, display_name, margin_sd, matchup, ordinal,
-                             reasons, team_stats, why)
+                             reasons, team_stats)
 from src.bracket.slots import SeasonBracket
 from src.models.matchup import expand_feature_cols
 from src.models.pretrain import ODConfig, fit_od, input_names
@@ -114,10 +114,10 @@ def test_reasons_follow_the_model_and_skip_what_no_stat_supports():
     named, unnamed = reasons(share, a, b)
     assert [r["factor"] for r in named] == ["market", "coach"]
     assert [r["factor"] for r in unnamed] == ["schedule"]
-    assert "largest factor" not in why("A", "B", named, unnamed)
-    a["market_rating"] = np.nan  # the largest factor, now without a stat: say so
+    a["market_rating"] = np.nan  # the largest factor, now without a stat
     named, unnamed = reasons(share, a, b)
-    assert [r["factor"] for r in named] == ["coach"] and "largest factor was betting lines" in why("A", "B", named, unnamed)
+    assert [r["factor"] for r in named] == ["coach"]
+    assert [r["factor"] for r in unnamed] == ["market", "schedule"]
 
 
 def test_a_close_stat_is_named_only_for_a_large_factor():
@@ -150,9 +150,26 @@ def test_matchup_is_told_from_the_favorites_side():
     row = pd.Series({"team_a": 1, "team_b": 2, "p_a_wins": 0.3, **{f: -0.1 for f in FACTORS}})
     m = matchup(row, stats, names, 11.0)
     assert (m["favorite"], m["underdog"], m["p"]) == (2, 1, 0.7) and m["margin"] > 0
-    assert m["why"].startswith("Bb over Aa")
+    assert m["reasons"]
+    for r in m["reasons"] + m["underdog_reasons"]:
+        assert r["heading"] and r["detail"]
     mirror = matchup(pd.Series({"team_a": 2, "team_b": 1, "p_a_wins": 0.7, **{f: 0.1 for f in FACTORS}}), stats, names, 11.0)
     assert mirror == m
+
+
+def test_the_largest_factor_is_always_shown():
+    stats = _stats([1, 2])
+    stats["market_rating"] = [10, 20]  # against the favorite, team 1
+    row = {f: 0.0 for f in FACTORS} | {"team_a": 1, "team_b": 2, "p_a_wins": 0.7, "market": 0.8}
+    (top,) = matchup(pd.Series(row), stats, {}, 11.0)["reasons"]
+    assert top["factor"] == "market" and top["stat"] is None and "largest factor" in top["detail"]
+
+
+def test_a_lead_that_rounds_to_a_tie_is_not_a_reason():
+    a, b = _stats([0]).loc[0].copy(), _stats([0]).loc[0].copy()
+    a["market_rating"], b["market_rating"] = 10.04, 10.0
+    a["margin"], b["margin"] = 5.04, 4.96  # both print as +5.0
+    assert clause("market", a, b, any_gap=True) is None and clause("results", a, b, any_gap=True) is None
 
 
 def test_margin_scale_uses_earlier_tournaments_only():
