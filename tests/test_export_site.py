@@ -157,6 +157,21 @@ def test_matchup_is_told_from_the_favorites_side():
     assert mirror == m
 
 
+def test_the_largest_factor_is_always_shown():
+    stats = _stats([1, 2])
+    stats["market_rating"] = [10, 20]  # against the favorite, team 1
+    row = {f: 0.0 for f in FACTORS} | {"team_a": 1, "team_b": 2, "p_a_wins": 0.7, "market": 0.8}
+    (top,) = matchup(pd.Series(row), stats, {}, 11.0)["reasons"]
+    assert top["factor"] == "market" and top["stat"] is None and "largest factor" in top["detail"]
+
+
+def test_a_lead_that_rounds_to_a_tie_is_not_a_reason():
+    a, b = _stats([0]).loc[0].copy(), _stats([0]).loc[0].copy()
+    a["market_rating"], b["market_rating"] = 10.04, 10.0
+    a["margin"], b["margin"] = 5.04, 4.96  # both print as +5.0
+    assert clause("market", a, b, any_gap=True) is None and clause("results", a, b, any_gap=True) is None
+
+
 def test_margin_scale_uses_earlier_tournaments_only():
     pairwise = pd.DataFrame({"season": [2030, 2031], "team_a": 1, "team_b": 2, "p_a_wins": [0.8413447, 0.9]})
     results = pd.DataFrame({"Season": [2030, 2031], "WTeamID": 1, "LTeamID": 2, "WScore": [81, 99], "LScore": [70, 50]})

@@ -92,8 +92,8 @@ FACTS = {
     "form": [("recent_rank", -1, None, None, "Playing better lately", lambda a, b: _ranks(a, b, ADJUSTED)),
              ("last10_margin", 1, 1.0, "recent_rank", "Better last 10 games", lambda a, b: f"{a:+.1f} vs {b:+.1f} points per game")],
     "roster": [("last_season_rank", -1, None, None, "Stronger last season", _ranks),
-               ("returning", 1, 0.03, "last_season_rank", "More players back", lambda a, b: f"{a:.0%} vs {b:.0%} of last season's minutes")],
-    "coach": [("coach_wins", 1, 1, None, "More experienced coach", lambda a, b: f"{a:.0f} vs {b:.0f} tournament wins")],
+               ("returning", 1, 0.03, "last_season_rank", "More of last season's minutes back", lambda a, b: f"{a:.0%} vs {b:.0%}")],
+    "coach": [("coach_wins", 1, 1, None, "Coach has won more in March", lambda a, b: f"{a:.0f} vs {b:.0f} tournament wins")],
 }
 
 
@@ -133,11 +133,13 @@ def _lead(stat, better, a, b) -> float:
 
 def clause(factor: str, a: pd.Series, b: pd.Series, any_gap: bool = False) -> dict | None:
     """What team a does better than b in `factor`, or None if no stat says so.
-    any_gap: a small lead is enough."""
+    any_gap: a small lead is enough, if it still shows once rounded."""
     better_of = {f[0]: f[1] for f in FACTS.get(factor, [])}
     for stat, better, gap, check, heading, detail in FACTS.get(factor, []):
         lead = _lead(stat, better, a, b)
         if not lead > 0 or (check and not _lead(check, better_of[check], a, b) >= 0):
+            continue
+        if lead < 0.1 or detail(a[stat], b[stat]) == detail(b[stat], a[stat]):  # would print as a tie
             continue
         if any_gap or (b[stat] >= 1.25 * a[stat] if gap is None else lead >= gap):
             return {"factor": factor, "stat": stat, "heading": heading, "detail": detail(a[stat], b[stat])}
@@ -231,6 +233,10 @@ def matchup(row, stats: pd.DataFrame, names, sd: float) -> dict:
     share = row[FACTORS].astype(float) * (-1 if flip else 1)
     a, b = stats.loc[fav], stats.loc[dog]
     (named, unnamed), (other, _) = reasons(share, a, b), reasons(-share, b, a, 1)
+    if unnamed and (not named or unnamed[0]["weight"] > named[0]["weight"]):  # never hide the largest factor
+        top = {**unnamed[0], "stat": None, "heading": LABELS[unnamed[0]["factor"]],
+               "detail": "the model's largest factor here, though no single stat shows it"}
+        named = [top, *named[:N_REASONS - 1]]
     return {"favorite": int(fav), "underdog": int(dog), "p": round(float(p), 4),
             "margin": round(float(sd * norm.ppf(p)), 1),
             "reasons": named, "unnamed": unnamed, "underdog_reasons": other}
