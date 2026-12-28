@@ -8,7 +8,7 @@ import pytest
 from src import explain
 from src.explain import FACTORS, TABULAR, blend_shares, od_values, sequence_values, shapley, subsets, tabular_values
 from src.export_site import (FACTS, build_export, check_forecast, clause, display_name, margin_sd, matchup, ordinal,
-                             reasons, team_stats, why)
+                             reasons, team_stats)
 from src.bracket.slots import SeasonBracket
 from src.models.matchup import expand_feature_cols
 from src.models.pretrain import ODConfig, fit_od, input_names
@@ -114,10 +114,10 @@ def test_reasons_follow_the_model_and_skip_what_no_stat_supports():
     named, unnamed = reasons(share, a, b)
     assert [r["factor"] for r in named] == ["market", "coach"]
     assert [r["factor"] for r in unnamed] == ["schedule"]
-    assert "largest factor" not in why("A", "B", named, unnamed)
-    a["market_rating"] = np.nan  # the largest factor, now without a stat: say so
+    a["market_rating"] = np.nan  # the largest factor, now without a stat
     named, unnamed = reasons(share, a, b)
-    assert [r["factor"] for r in named] == ["coach"] and "largest factor was betting lines" in why("A", "B", named, unnamed)
+    assert [r["factor"] for r in named] == ["coach"]
+    assert [r["factor"] for r in unnamed] == ["market", "schedule"]
 
 
 def test_a_close_stat_is_named_only_for_a_large_factor():
@@ -150,7 +150,9 @@ def test_matchup_is_told_from_the_favorites_side():
     row = pd.Series({"team_a": 1, "team_b": 2, "p_a_wins": 0.3, **{f: -0.1 for f in FACTORS}})
     m = matchup(row, stats, names, 11.0)
     assert (m["favorite"], m["underdog"], m["p"]) == (2, 1, 0.7) and m["margin"] > 0
-    assert m["why"].startswith("Bb over Aa")
+    assert m["reasons"]
+    for r in m["reasons"] + m["underdog_reasons"]:
+        assert r["heading"] and r["detail"]
     mirror = matchup(pd.Series({"team_a": 2, "team_b": 1, "p_a_wins": 0.7, **{f: 0.1 for f in FACTORS}}), stats, names, 11.0)
     assert mirror == m
 
