@@ -119,6 +119,8 @@ experiments, each against the version before it). Pool picks: `python -m src.poo
 (pool size and payouts from `pools.pick10` in `config.yaml`; `docs/notes/2026-12-17-pool-pick10.md`, `2026-12-24-pick10-real-entries.md`);
 how both search: `docs/notes/2026-12-22-pool-search.md`. `--provisional` runs either before the opening round
 or the public picks are in; `src/pool/standin.py` is the stand-in public, `src/pool/public_template.py` a form for typing real shares.
+Website export (every matchup's odds, margin and reasons as one JSON file, `output/site_S/`): `python -m src.export_site`;
+`src/explain.py` splits a prediction into factors.
 Whether the picks win real tournaments: `python -m src.experiments.pool_backtest` (a check, not a gate;
 `docs/notes/2026-12-24-pool-backtest.md`).
 
