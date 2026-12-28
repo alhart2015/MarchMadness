@@ -117,7 +117,8 @@ metrics. Other entry points: `ablate_stage1` (feature ablations) and
 experiments, each against the version before it). Pool picks: `python -m src.pool.run_bracket` (`src/pool/`, #45; reads `output/forecast_S/`, writes every pick to `output/pool_S/`;
 `docs/notes/2026-12-17-pool-bracket.md`); the pick-10 pool: `python -m src.pool.run_pick10`
 (pool size and payouts from `pools.pick10` in `config.yaml`; `docs/notes/2026-12-17-pool-pick10.md`, `2026-12-24-pick10-real-entries.md`);
-how both search: `docs/notes/2026-12-22-pool-search.md`.
+how both search: `docs/notes/2026-12-22-pool-search.md`. `--provisional` runs either before the opening round
+or the public picks are in; `src/pool/standin.py` is the stand-in public, `src/pool/public_template.py` a form for typing real shares.
 Whether the picks win real tournaments: `python -m src.experiments.pool_backtest` (a check, not a gate;
 `docs/notes/2026-12-24-pool-backtest.md`).
 
@@ -133,7 +134,8 @@ Whether the picks win real tournaments: `python -m src.experiments.pool_backtest
 - Data: `tar -xzf data/training_data.tar.gz -C data/raw/` (Kaggle Mania
   bundle, supplemental Kaggle CSVs, Vegas lines through Season 2026).
   `config.yaml` says where each input lives and which season is predicted;
-  a season rollover is a data drop plus a config edit (steps in its header).
+  a season rollover is a data drop plus a config edit. **Selection Sunday runbook: `docs/selection-sunday.md`**
+  (inputs, dates, commands, provisional picks, checks; 2027 has 76 teams and 12 opening-round games).
 
 ## Modeling rules
 

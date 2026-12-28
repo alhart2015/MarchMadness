@@ -68,6 +68,8 @@ python -m src.build_stage1_pairwise   # LOSO frame -> output/pairwise_v8.csv (~1
 python -m src.predict_season          # forecast config's predict_season -> output/forecast_<S>/
 ```
 
+Making the real picks in March, step by step: `docs/selection-sunday.md`.
+
 The forecast trains on every tournament before the target (and regular
 seasons through the target's) and needs the
 target's seeds (released on Selection Sunday). Outputs: `pairwise.csv`,

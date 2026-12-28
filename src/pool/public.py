@@ -19,6 +19,19 @@ from src.ingest.team_mapping import TeamResolver
 from src.pool.field import Field
 
 ROUND_COLS = ["R64", "R32", "S16", "E8", "F4", "FINALS"]
+MIN_SHARE_SUM, MAX_SHARE_SUM = 0.9, 1.05  # over the teams that can win one game; 0.96-1.00 in 2025 and 2026
+SHARE_RISE = 0.005  # rounding, and shares rescaled per game
+
+
+def team_names() -> dict[int, str]:
+    return pd.read_csv(data_path("mania_dir") / "MTeams.csv").set_index("TeamID")["TeamName"].to_dict()
+
+
+def team_resolver() -> TeamResolver:
+    mania = data_path("mania_dir")
+    return TeamResolver(pd.read_csv(mania / "MTeams.csv"),
+                        pd.read_csv(mania / "MTeamSpellings.csv", encoding="latin-1"),
+                        pd.read_csv(data_path("team_overrides")))
 
 
 def load_public_picks(season: int, path: Path | None = None) -> pd.DataFrame:
@@ -26,12 +39,8 @@ def load_public_picks(season: int, path: Path | None = None) -> pd.DataFrame:
     raw = pd.read_csv(path or data_path("public_picks"))
     raw = raw[raw["YEAR"] == season]
     if raw.empty:
-        raise ValueError(f"no public picks for {season}")
-    mania = data_path("mania_dir")
-    resolver = TeamResolver(pd.read_csv(mania / "MTeams.csv"),
-                            pd.read_csv(mania / "MTeamSpellings.csv", encoding="latin-1"),
-                            pd.read_csv(data_path("team_overrides")))
-    ids = resolver.resolve_all(raw["TEAM"])
+        raise ValueError(f"no public picks for {season} in {path or data_path('public_picks')}")
+    ids = team_resolver().resolve_all(raw["TEAM"])
     out = pd.DataFrame({"TeamID": raw["TEAM"].map(ids).astype(int)})
     for r, c in enumerate(ROUND_COLS, 1):
         out[r] = raw[c].astype(str).str.rstrip("%").astype(float).to_numpy() / 100
@@ -40,9 +49,49 @@ def load_public_picks(season: int, path: Path | None = None) -> pd.DataFrame:
     return out.set_index("TeamID")
 
 
-def shares(field: Field, picks: pd.DataFrame) -> np.ndarray:
+def credit_opening_winners(picks: pd.DataFrame, games, winners: dict[str, int]) -> pd.DataFrame:
+    """Entrants pick an opening-round pair before knowing who wins it, so the
+    loser's row, if there is one, is added to the winner's. games: (slot,
+    team, team) of the opening round."""
+    rename = {b if winners[slot] == a else a: winners[slot] for slot, a, b in games}
+    return picks.rename(index=rename).groupby(level=0).sum(min_count=1)
+
+
+def check_typing(field: Field, q: np.ndarray, seeds: np.ndarray) -> None:
+    """Mistakes the sums cannot show, such as two teams' rows swapped. Raises
+    if a team is picked more often to win a round than the round before, or a
+    team seeded 13 or worse more often than its first opponent; only warns
+    about smaller seed upsets, which the public can mean."""
+    name = team_names()
+    label = lambda i: f"{name[int(field.teams[i])]} ({seeds[i]})"
+    wrong = [f"{label(i)} has a larger share in {ROUND_COLS[r]} than in {ROUND_COLS[r - 1]}"
+             for i, r in zip(*np.nonzero(q[:, 2:] > q[:, 1:-1] + SHARE_RISE)) for r in [r + 1]]
+    for j in np.flatnonzero(field.rounds == 1):
+        good, bad = sorted((field.left[j], field.right[j]), key=lambda i: seeds[i])
+        if q[bad, 1] > q[good, 1] and seeds[bad] - seeds[good] >= 5:
+            what = f"{label(bad)} is picked over {label(good)} in {ROUND_COLS[0]}"
+            if seeds[bad] >= 13:
+                wrong.append(what)
+            else:
+                print(f"WARNING public picks: {what}; check that the rows are not swapped")
+    if wrong:
+        raise ValueError("public picks look mistyped: " + "; ".join(wrong))
+
+
+def slot_teams(field) -> list[np.ndarray]:
+    """For each slot, the teams that can reach it."""
+    below = []
+    for j in range(len(field.slots)):
+        below.append(np.concatenate([[child] if is_team else below[child] for child, is_team in
+                                     ((field.left[j], field.left_team[j]), (field.right[j], field.right_team[j]))]))
+    return below
+
+
+def shares(field: Field, picks: pd.DataFrame, opening=()) -> np.ndarray:
     """(64, 7) share of brackets picking each team to win round r (column r;
-    column 0 unused). Raises unless every main-draw team has a row."""
+    column 0 unused). Raises unless every main-draw team has a row.
+    opening: TeamIDs that came through the opening round. Their first game may
+    fall short of 1, by the brackets that picked the team they beat."""
     missing = [int(t) for t in field.teams if t not in picks.index]
     if missing:
         raise ValueError(f"no public picks for teams {missing}")
@@ -51,13 +100,23 @@ def shares(field: Field, picks: pd.DataFrame) -> np.ndarray:
     # Shares are of all brackets, some incomplete: each first-round game sums
     # to 0.96-1.00 (lowest where a First Four loser's share is missing). Scale
     # so that in every game the shares of the teams that can reach it sum to 1.
-    below = {}
-    for j in range(len(field.slots)):
-        below[j] = np.concatenate([
-            [field.left[j]] if field.left_team[j] else below[field.left[j]],
-            [field.right[j]] if field.right_team[j] else below[field.right[j]]])
-        t = below[j]
-        q[t, field.rounds[j]] /= q[t, field.rounds[j]].sum()
+    # A sum far from 1 is a wrong number, which matters when typed by hand.
+    wrong = []
+    for j, t in enumerate(slot_teams(field)):
+        r = field.rounds[j]
+        total = q[t, r].sum()
+        if r == 1 and 0 < total < MIN_SHARE_SUM and np.isin(field.teams[t], list(opening)).any():
+            print(f"WARNING public picks: {ROUND_COLS[0]} of {' v '.join(team_names()[int(x)] for x in field.teams[t])} "
+                  f"sums to {total:.1%}; right only if the missing part was for the opening-round loser")
+        elif not MIN_SHARE_SUM <= total <= MAX_SHARE_SUM:
+            wrong.append((ROUND_COLS[r - 1], field.teams[t], total))
+        q[t, r] /= total
+    if wrong:
+        name = team_names()
+        raise ValueError("public picks of teams that can meet do not sum to 100%: " + "; ".join(
+            f"{column} of {', '.join(name[int(x)] for x in teams[:8])}"
+            f"{f' and {len(teams) - 8} more' if len(teams) > 8 else ''} sums to {total:.1%}"
+            for column, teams, total in wrong))
     return q
 
 

@@ -154,7 +154,7 @@ def main(argv=None) -> int:
         print(f"  {tag:13s} {label(pk)}", flush=True)
     pd.set_option("display.width", 250)
     print(pd.DataFrame(rows).to_string(index=False))
-    print(f"ENTER: {label(chosen['best winnings'])}")
+    print(f"{'PROVISIONAL, do not enter' if args.provisional else 'ENTER'}: {label(chosen['best winnings'])}")
     write_entries(args.out_dir, "pick10", {"pick10": pd.DataFrame(entries)}, vars(args))
     print(f"every pick: {args.out_dir}/pick10.csv")
     return 0
