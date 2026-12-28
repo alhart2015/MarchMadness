@@ -11,9 +11,9 @@ Analysis only; production is unchanged. All 1,516 tournament games 2003-2026
 one-off and are not in the repo.
 
 **Rule for anything that follows (user, 2026-12-28): use only information
-available at the start of the tournament**, before the first First Four game.
-Closing lines of tournament games do not qualify, in any round; they are used
-below only to diagnose v8.
+available when picks lock: after the First Four, before the first round-of-64
+game.** Closing lines from the round of 64 on do not qualify; they are used below
+only to diagnose v8.
 
 ## What each member relies on
 
@@ -102,7 +102,7 @@ fitted on regular-season results.
 The later-round gain is mostly from the older seasons. First-round closing lines
 add nothing measurable to v8. They did improve v4's log loss, by 0.012, though
 not its bracket points (`2026-05-07-v4-r64-line-blend.md`). They close at tip-off,
-after the cutoff; only the opening lines come before it. Later lines do not exist
+after the lock; only earlier prices come before it. Later lines do not exist
 by then, and part of their edge probably comes from the earlier rounds. Title, Final Four and
 regional odds posted before the first game are the version that could be used;
 they show no gain (`2026-12-28-pre-tournament-futures.md`).
