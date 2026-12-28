@@ -10,6 +10,16 @@ retired the same day).
 Numbers below are as recorded at the time. Superseded figures: canonical
 v8 is now 1983 brkt pts and v13 is 2134 (locked env, 2026-12-14 entry).
 
+## Done 2026-12-28 -- What v8 relies on, and where it misses
+
+Mostly team strength: rankings and efficiency (XGB, MLP), Vegas (both networks).
+Dropping any 67-feature group but efficiency and record costs little; no group
+is worth cutting. Misses look like luck: no slice or trait stands out, and the
+market misses the same games. Averaging with closing lines helps only after the
+first round, when they cannot be used. Pre-tournament title and regional odds
+(#54), which could be, show no gain: -0.0002 (se 0.0009).
+`docs/notes/2026-12-28-v8-features-and-misses.md`, `2026-12-28-pre-tournament-futures.md`.
+
 ## Done 2026-12-24 -- Pool picks replayed on 23 real tournaments (#91)
 
 Against a stand-in public, the N=25 bracket won 0.10-0.11, as claimed (average
